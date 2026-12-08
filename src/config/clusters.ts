@@ -17,7 +17,7 @@ export const CLUSTERS: ClusterConfig[] = [
       "Marketrends sin redaksjonelle hub for kunstig intelligens. Vi dekker norske og internasjonale AI-aktører, regulering, modellutvikling og økonomiske ringvirkninger.",
     faq: [
       { q: "Hva er forskjellen på generativ AI og tradisjonell maskinlæring?", a: "Generativ AI lager nytt innhold (tekst, bilder, kode), mens tradisjonell maskinlæring klassifiserer og predikerer fra eksisterende data." },
-      { q: "Hvordan reguleres AI i Norge?", a: "Norge følger EUs AI Act gjennom EØS-avtalen, med Datatilsynet og Forbrukertilsynet som sentrale tilsynsorganer." },
+      { q: "Hvordan reguleres AI i Norge?", a: "Per 8. desember 2026 er EUs KI-forordning (EU) 2024/1689 ennå ikke innlemmet i EØS-avtalen. Forordningen trådte i kraft i EU 1. august 2024 og får anvendelse trinnvis. Regjeringen arbeider med norsk gjennomføring gjennom en egen KI-lov. Nasjonal kommunikasjonsmyndighet (Nkom) er utpekt til rollen som koordinerende KI-tilsyn og nasjonalt kontaktpunkt. Eksisterende norsk lovgivning, blant annet personvernregelverket, gjelder allerede ved utvikling og bruk av KI. Norske virksomheter kan også omfattes av KI-forordningen dersom de bringer KI-systemer eller KI-modeller for allmenne formål i omsetning i EU, eller i andre tilfeller som omfattes av forordningens territorielle virkeområde etter artikkel 2." },
     ],
     related: ["fintech", "startup"],
   },

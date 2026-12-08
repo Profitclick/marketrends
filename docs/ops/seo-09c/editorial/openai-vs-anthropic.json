@@ -1,0 +1,90 @@
+{
+  "_note": "SEO-09C GATE A. Redaksjonelt forslag til godkjenning. Ikke kjørbart og ikke skrevet til databasen.",
+  "slug": "openai-vs-anthropic",
+  "id": "0e8ac83f-32e1-4982-b401-dfca98b71702",
+  "checked_at": "2026-12-08",
+  "entity_a": "OpenAI",
+  "entity_b": "Anthropic",
+  "published": true,
+  "title": "OpenAI vs Anthropic: En faglig sammenligning",
+  "summary": "OpenAI og Anthropic utvikler to av de mest brukte familiene av store språkmodeller. Sammenligningen ser på selskapsstruktur, kapital og partnere, skytilgjengelighet og datavilkår, basert på selskapenes egne kunngjøringer og dokumentasjon.",
+  "meta_title": "OpenAI vs Anthropic: Teknologi, strategi og forretningsmodeller",
+  "meta_description": "OpenAI og Anthropic sammenlignet: selskapsstruktur, kapital, skytilgjengelighet og datavilkår, basert på selskapenes egne kunngjøringer.",
+  "content": "## Oversikt\n\nOpenAI står bak ChatGPT og GPT-modellene. Anthropic står bak Claude. Begge selger modellene som forbrukertjenester, bedriftsprodukter og API. Forskjellene som kan dokumenteres, gjelder først og fremst selskapsstruktur, kapital og partnere, hvor modellene er tilgjengelige, og hvordan kundedata brukes. Kildene ble kontrollert 8. desember 2026.\n\n## Sentrale forskjeller\n\n### Selskapsstruktur\n\nOpenAI ble stiftet i 2015 som en ideell organisasjon. Etter omstruktureringen som ble kunngjort 28. oktober 2025, heter den ideelle organisasjonen OpenAI Foundation. Den kontrollerer det kommersielle selskapet OpenAI Group PBC, som er et såkalt public benefit corporation. Stiftelsen utnevner styret i det kommersielle selskapet.\n\nMarketrends har ikke kontrollert en tilsvarende primærkilde for Anthropics selskapsform, og beskriver den derfor ikke her.\n\n### Kapital og partnere\n\nMicrosoft opplyste i forbindelse med omstruktureringen at selskapet hadde en eierpost i OpenAI Group PBC på rundt 27 prosent, verdsatt til omtrent 135 milliarder dollar på det tidspunktet. Avtalen ga Microsoft rettigheter til OpenAIs modeller og produkter til og med 2032. Om eierandelen har endret seg etter 28. oktober 2025, er ikke kontrollert.\n\nAnthropic hentet 30 milliarder dollar i februar 2026 til en verdsettelse på 380 milliarder dollar etter emisjonen, og 65 milliarder dollar i mai 2026 til en verdsettelse på 965 milliarder dollar etter emisjonen. Mai-runden inkluderte ifølge selskapet 15 milliarder dollar i tidligere forpliktede investeringer fra store skyleverandører, hvorav 5 milliarder dollar fra Amazon. Februar-runden inkluderte en del av tidligere kunngjorte investeringer fra Microsoft og Nvidia.\n\nAnthropic oppga i mai 2026 at den løpende årlige inntektstakten hadde passert 47 milliarder dollar. Dette er selskapets eget tall for inntektstakt, ikke et revidert regnskapstall. Marketrends har ikke kontrollert et tilsvarende tall fra OpenAI, og rangerer derfor ikke selskapene etter inntekter.\n\n### Skytilgjengelighet\n\nIfølge avtalen fra oktober 2025 har Microsoft Azure enerett på OpenAIs API blant skyleverandørene inntil et uavhengig ekspertpanel har bekreftet at kunstig generell intelligens er oppnådd. Produkter som ikke er API-er, kan leveres fra andre skyleverandører.\n\nAnthropic oppga i februar 2026 at Claude er tilgjengelig hos de tre største skyplattformene: Amazon Web Services (Bedrock), Google Cloud (Vertex AI) og Microsoft Azure (Foundry). Selskapet oppgir også at Claude trenes og kjøres på flere typer maskinvare: AWS Trainium, Google TPU-er og Nvidia-GPU-er.\n\n### Modeller\n\nOpenAI oppgir at ChatGPT bruker GPT-6-familien, med oppdateringen GPT-6.2. OpenAIs tekniske API-dokumentasjon krever innlogging og er ikke kontrollert her, så kontekstvindu og priser for OpenAIs API oppgis ikke.\n\nAnthropic lister Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5 og Claude Haiku 5.5 som gjeldende modeller, alle med et kontekstvindu på 1 million tokens i API-et.\n\n### Kundedata\n\nBegge selskapene oppgir at data fra bedriftsprodukter og API ikke brukes til å trene modellene som standard. På forbrukernivå er utgangspunktet ulikt. Hos OpenAI er deling til modellforbedring slått på som standard for personlige kontoer og kan slås av. Hos Anthropic brukes forbrukersamtaler når brukeren har tillatt det, eller når samtalen er flagget for sikkerhetsgjennomgang.\n\n## Bruksområder\n\n1. **Virksomheter som allerede bruker Microsoft Azure:** OpenAIs API leveres gjennom Azure, og Claude er også tilgjengelig der gjennom Foundry.\n2. **Virksomheter på AWS eller Google Cloud:** Claude er tilgjengelig gjennom Bedrock og Vertex AI. OpenAIs API er etter avtalen med Microsoft ikke tilgjengelig hos andre skyleverandører.\n3. **Forbrukere og småbedrifter:** Begge tilbyr abonnementer direkte. Standardinnstillingen for trening er ulik og bør kontrolleres ved oppstart.\n\n## Norsk kontekst\n\nFor norske virksomheter henger valget ofte sammen med skyleverandøren de allerede har avtale med, siden tilgang, fakturering og databehandleravtale da følger eksisterende kundeforhold. Hvor data lagres og behandles, er ikke kontrollert i denne sammenligningen og må avklares i avtalen med den enkelte leverandøren.\n\nMarketrends har ikke funnet dokumentasjon for markedsposisjonen til noen av selskapene i Norge, og oppgir derfor ingen.\n\n## Konklusjon\n\nOpenAI og Anthropic har valgt ulike veier for struktur og distribusjon. OpenAI kontrolleres av en stiftelse og har Microsoft som stor eier og skypartner for API-et. Anthropic har hentet kapital fra en bred investorgruppe, blant dem flere skyleverandører, og selger Claude gjennom alle de tre største skyplattformene. Datavilkårene er like for bedrifter og ulike for forbrukere. Kildene gir ikke grunnlag for å rangere modellkvalitet eller inntekter.\n\n## Kilder\n\nKontrollert 8. desember 2026.\n\n- OpenAI: «Our structure», openai.com/our-structure/\n- OpenAI: «The next chapter of the Microsoft–OpenAI partnership», 28. oktober 2025, openai.com/index/next-chapter-of-microsoft-openai-partnership/\n- OpenAI Help Center: «GPT-6 and other models in ChatGPT», help.openai.com/en/articles/20001354-gpt-6-and-other-models-in-chatgpt\n- OpenAI Help Center: «How your data is used to improve model performance», help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance\n- Anthropic: «Anthropic raises $30 billion in Series G funding at $380 billion post-money valuation», 12. februar 2026, anthropic.com/news/anthropic-raises-30-billion-series-g-funding-380-billion-post-money-valuation\n- Anthropic: «Anthropic raises $65B in Series H funding at $965B post-money valuation», 28. mai 2026, anthropic.com/news/series-h\n- Anthropic: «Models overview», platform.claude.com/docs/en/models/overview\n- Anthropic Privacy Center: «Is my data used for model training?», privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training og privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training",
+  "faq_json": [
+    {
+      "q": "Hvem eier OpenAI og Anthropic?",
+      "a": "OpenAI Group PBC kontrolleres av den ideelle stiftelsen OpenAI Foundation. Microsoft oppga en eierpost på rundt 27 prosent da omstruktureringen ble kunngjort 28. oktober 2025. Anthropic har hentet kapital fra en bred investorgruppe, og oppgir at rundene i 2026 inkluderte investeringer fra blant andre Amazon, Microsoft og Nvidia. Senere endringer er ikke kontrollert."
+    },
+    {
+      "q": "Hvor kan modellene brukes i skyen?",
+      "a": "OpenAIs API leveres etter avtalen med Microsoft gjennom Azure. Anthropic oppgir at Claude er tilgjengelig hos Amazon Web Services (Bedrock), Google Cloud (Vertex AI) og Microsoft Azure (Foundry)."
+    },
+    {
+      "q": "Trenes modellene på kundedata?",
+      "a": "Begge oppgir at data fra bedriftsprodukter og API ikke brukes til trening som standard. På forbrukerkontoer er deling slått på som standard hos OpenAI og kan slås av, mens Anthropic bruker samtaler når brukeren har tillatt det, eller når samtalen er flagget for sikkerhetsgjennomgang."
+    },
+    {
+      "q": "Hvem er størst, OpenAI eller Anthropic?",
+      "a": "Kildene gir ikke et sammenlignbart grunnlag. Anthropic oppga i mai 2026 en løpende årlig inntektstakt på over 47 milliarder dollar og en verdsettelse på 965 milliarder dollar etter emisjonen. Marketrends har ikke kontrollert tilsvarende tall fra OpenAI, og rangerer derfor ikke selskapene."
+    }
+  ],
+  "pros_cons_json": {
+    "a_pros": [
+      "Kontrolleres av stiftelsen OpenAI Foundation, som utnevner styret i det kommersielle selskapet",
+      "Langsiktig avtale med Microsoft om Azure og rettigheter til modellene, kunngjort 28. oktober 2025",
+      "Bedriftsprodukter og API brukes ikke til modellforbedring som standard"
+    ],
+    "a_cons": [
+      "API-et er etter avtalen med Microsoft bare tilgjengelig gjennom Azure blant skyleverandørene",
+      "Personlige ChatGPT-kontoer deler data til modellforbedring som standard"
+    ],
+    "b_pros": [
+      "Claude er tilgjengelig hos de tre største skyplattformene: AWS, Google Cloud og Microsoft Azure",
+      "Alle fire gjeldende API-modeller har et kontekstvindu på 1 million tokens",
+      "Hentet 65 milliarder dollar i mai 2026 til en verdsettelse på 965 milliarder dollar etter emisjonen"
+    ],
+    "b_cons": [
+      "Oppgitt inntektstakt er selskapets eget tall, ikke et revidert regnskapstall",
+      "Deler av kapitalen kommer fra skyleverandører som også distribuerer modellene, blant dem Amazon"
+    ]
+  },
+  "schema_json": {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Hvem eier OpenAI og Anthropic?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "OpenAI Group PBC kontrolleres av den ideelle stiftelsen OpenAI Foundation. Microsoft oppga en eierpost på rundt 27 prosent da omstruktureringen ble kunngjort 28. oktober 2025. Anthropic har hentet kapital fra en bred investorgruppe, og oppgir at rundene i 2026 inkluderte investeringer fra blant andre Amazon, Microsoft og Nvidia. Senere endringer er ikke kontrollert."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Hvor kan modellene brukes i skyen?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "OpenAIs API leveres etter avtalen med Microsoft gjennom Azure. Anthropic oppgir at Claude er tilgjengelig hos Amazon Web Services (Bedrock), Google Cloud (Vertex AI) og Microsoft Azure (Foundry)."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Trenes modellene på kundedata?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Begge oppgir at data fra bedriftsprodukter og API ikke brukes til trening som standard. På forbrukerkontoer er deling slått på som standard hos OpenAI og kan slås av, mens Anthropic bruker samtaler når brukeren har tillatt det, eller når samtalen er flagget for sikkerhetsgjennomgang."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Hvem er størst, OpenAI eller Anthropic?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Kildene gir ikke et sammenlignbart grunnlag. Anthropic oppga i mai 2026 en løpende årlig inntektstakt på over 47 milliarder dollar og en verdsettelse på 965 milliarder dollar etter emisjonen. Marketrends har ikke kontrollert tilsvarende tall fra OpenAI, og rangerer derfor ikke selskapene."
+        }
+      }
+    ]
+  }
+}

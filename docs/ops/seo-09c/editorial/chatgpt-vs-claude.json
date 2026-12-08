@@ -1,0 +1,90 @@
+{
+  "_note": "SEO-09C GATE A. Redaksjonelt forslag til godkjenning. Ikke kjørbart og ikke skrevet til databasen.",
+  "slug": "chatgpt-vs-claude",
+  "id": "a065b96d-a1d9-4dc9-b4de-595232e5ce71",
+  "checked_at": "2026-12-08",
+  "entity_a": "ChatGPT",
+  "entity_b": "Claude",
+  "published": true,
+  "title": "ChatGPT vs Claude: En faglig sammenligning",
+  "summary": "ChatGPT fra OpenAI og Claude fra Anthropic er to av de mest brukte KI-assistentene. Sammenligningen ser på modeller, kontekstvindu, funksjoner og bruk av samtaledata til trening, slik leverandørene selv beskriver det per desember 2026.",
+  "meta_title": "ChatGPT vs Claude: Funksjoner, sikkerhet og bruksområder",
+  "meta_description": "ChatGPT og Claude sammenlignet: modeller, kontekstvindu, funksjoner og hvordan samtaledata brukes til trening. Basert på leverandørenes egne sider.",
+  "content": "## Oversikt\n\nChatGPT er OpenAIs KI-assistent, og Claude er Anthropics. Begge finnes som forbrukertjenester med gratisnivå og betalte abonnementer, som bedriftsprodukter og som API for utviklere. Modellutvalget endres ofte hos begge. Denne sammenligningen beskriver derfor det leverandørene selv oppga da kildene ble kontrollert 8. desember 2026, og bør leses med den datoen i mente.\n\n## Sentrale forskjeller\n\n### Modeller\n\nOpenAI oppgir at ChatGPT bruker GPT-6-familien, med oppdateringen GPT-6.2 for nivåene Instant og Thinking, og at tilgjengelige modeller og tenkenivåer avhenger av abonnement og arbeidsområde. Ifølge OpenAIs hjelpesider er GPT-5.6 Luna i ferd med å bli standardmodell for Free og Go, mens GPT-6 Pro bare vises for kontoer som har tilgang til Pro-nivået.\n\nAnthropic lister fire gjeldende modeller: Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5 og Claude Haiku 5.5. Anthropic anbefaler Opus 5.5 som utgangspunkt for de fleste oppgaver, og Fable 5.2 for krevende resonnering og langvarige oppgaver.\n\n### Kontekstvindu\n\nKontekstvinduet er hvor mye tekst modellen kan forholde seg til på én gang. OpenAIs prisside oppgir et samlet kontekstvindu for resonneringsmodellene på 256 000 tokens for Go og Plus, og 400 000 tokens for Pro. For gratisnivået oppgis det at vinduet varierer.\n\nAnthropic oppgir et kontekstvindu på 1 million tokens for alle de fire gjeldende modellene i API-et. Anthropic opplyser samtidig at chat-grensesnitt som claude.ai kan håndtere vinduet rullerende, slik at det eldste innholdet faller ut først. Tallene fra de to leverandørene gjelder altså ulike flater, abonnement hos OpenAI og API hos Anthropic, og kan ikke sammenlignes direkte.\n\n### Funksjoner\n\nOpenAIs prisside lister blant annet bildegenerering, talesamtaler, dyp research, minne, prosjekter, planlagte oppgaver, egendefinerte GPT-er og kodeverktøyet Codex. Omfanget øker med abonnementsnivået.\n\nAnthropic omtaler blant annet verktøyene Claude Code og Cowork, i tillegg til koblinger mot eksterne tjenester. Marketrends har ikke gjort en fullstendig sammenligning funksjon for funksjon, og manglende omtale her betyr ikke at en funksjon mangler.\n\n### Bruk av data til trening\n\nHer er forskjellen tydeligst på forbrukernivå. OpenAI opplyser at innhold fra tjenester for enkeltpersoner (Free, Plus og Pro) kan brukes til å trene modellene, og at delingen er slått på som standard. Brukeren kan slå av innstillingen «Improve the model for everyone». Midlertidige samtaler brukes ikke til trening.\n\nAnthropic opplyser at samtaler på forbrukerkontoer (Free, Pro og Max) brukes til modellforbedring dersom brukeren har valgt å tillate det, dersom samtalen er flagget for sikkerhetsgjennomgang, eller dersom brukeren på annen måte uttrykkelig har meldt seg på. Inkognitosamtaler brukes ikke.\n\nFor bedriftsprodukter er utgangspunktet likt. OpenAI oppgir at inndata og utdata fra ChatGPT Business, ChatGPT Enterprise, ChatGPT Edu og API-et ikke brukes til å forbedre modellene som standard. Anthropic oppgir det samme for sine kommersielle produkter, blant annet Claude for Work og API-et. Hos begge kan innsendt tilbakemelding, for eksempel tommel opp eller ned, føre til at den aktuelle samtalen brukes.\n\n## Bruksområder\n\n1. **Lange dokumenter og store kodebaser:** Kontekstvinduet avgjør hvor mye som får plass. Kontroller grensen for det abonnementet eller den API-modellen du faktisk bruker, siden tallene varierer mellom nivåene.\n2. **Programmering:** Begge leverandørene har egne kodeverktøy, Codex hos OpenAI og Claude Code hos Anthropic. Marketrends har ikke funnet uavhengige målinger som gir grunnlag for å kåre en vinner.\n3. **Sammensatt arbeid i én app:** ChatGPT samler bilde, tale, research og planlagte oppgaver i samme abonnement.\n\n## Norsk kontekst\n\nPersonvernregelverket gjelder når KI-tjenester brukes til å behandle personopplysninger. For norske virksomheter er det derfor avgjørende hvilken kontotype som brukes. Forbrukerkontoer og bedriftsprodukter har ulike standardinnstillinger for trening hos begge leverandørene, og ansatte som bruker private kontoer i arbeid, omfattes ikke av virksomhetens avtale.\n\nMarketrends har ikke funnet uavhengig dokumentasjon som rangerer tjenestene på norsk språk. Anthropic oppgir at modellene har flerspråklige evner, men ingen av kildene som er kontrollert her, måler kvaliteten på norsk. Virksomheter bør teste begge på egne oppgaver.\n\n## Konklusjon\n\nDet finnes ikke grunnlag i kildene for å utpeke en samlet vinner. De dokumenterbare forskjellene gjelder standardinnstillingen for trening på forbrukerkontoer, hvordan kontekstvinduet er oppgitt, og hvilke funksjoner som følger med abonnementet. For virksomheter er valget av kontotype og avtale viktigere enn valget av modell.\n\n## Kilder\n\nKontrollert 8. desember 2026.\n\n- OpenAI Help Center: «GPT-6 and other models in ChatGPT», help.openai.com/en/articles/20001354-gpt-6-and-other-models-in-chatgpt\n- OpenAI: prisside for ChatGPT, chatgpt.com/pricing/\n- OpenAI Help Center: «How your data is used to improve model performance», help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance\n- OpenAI Help Center: «Data controls in ChatGPT», help.openai.com/en/articles/7730893-data-controls-in-chatgpt\n- Anthropic: «Models overview», platform.claude.com/docs/en/models/overview\n- Anthropic: «Context windows», platform.claude.com/docs/en/build-with-claude/context-windows\n- Anthropic Privacy Center: «Is my data used for model training?» for forbrukerprodukter, privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training\n- Anthropic Privacy Center: «Is my data used for model training?» for kommersielle produkter, privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
+  "faq_json": [
+    {
+      "q": "Hvilke modeller bruker ChatGPT og Claude?",
+      "a": "Per 8. desember 2026 oppgir OpenAI at ChatGPT bruker GPT-6-familien, med GPT-6.2 for nivåene Instant og Thinking, og at utvalget avhenger av abonnement. Anthropic lister Claude Fable 5.2, Opus 5.5, Sonnet 5.5 og Haiku 5.5 som gjeldende modeller. Utvalget endres ofte hos begge."
+    },
+    {
+      "q": "Brukes samtalene mine til å trene modellene?",
+      "a": "Det avhenger av kontotypen. På personlige ChatGPT-kontoer (Free, Plus og Pro) er deling til modellforbedring slått på som standard og kan slås av. På Claudes forbrukerkontoer brukes samtaler når brukeren har tillatt det, eller når samtalen er flagget for sikkerhetsgjennomgang. Bedriftsprodukter og API hos begge brukes ikke til trening som standard."
+    },
+    {
+      "q": "Hvor store dokumenter kan de håndtere?",
+      "a": "OpenAI oppgir et samlet kontekstvindu for resonneringsmodellene på 256 000 tokens for Go og Plus og 400 000 tokens for Pro. Anthropic oppgir 1 million tokens for de gjeldende modellene i API-et, men opplyser at chat-appen kan håndtere vinduet rullerende. Tallene gjelder ulike flater og kan ikke sammenlignes direkte."
+    },
+    {
+      "q": "Hvilken er best på norsk?",
+      "a": "Marketrends har ikke funnet uavhengig dokumentasjon som rangerer tjenestene på norsk. Anthropic oppgir at modellene har flerspråklige evner, men kildene måler ikke kvaliteten på norsk. Test begge på egne oppgaver før du velger."
+    }
+  ],
+  "pros_cons_json": {
+    "a_pros": [
+      "Samler bildegenerering, tale, dyp research, prosjekter og planlagte oppgaver i samme app",
+      "Gratisnivå og flere betalte abonnementsnivåer",
+      "Bedriftsprodukter og API brukes ikke til modellforbedring som standard"
+    ],
+    "a_cons": [
+      "På personlige kontoer (Free, Plus og Pro) er deling til modellforbedring slått på som standard",
+      "Tilgjengelige modeller og kontekstvindu varierer med abonnement"
+    ],
+    "b_pros": [
+      "Alle fire gjeldende API-modeller har et kontekstvindu på 1 million tokens",
+      "På forbrukerkontoer brukes samtaler til modellforbedring når brukeren har tillatt det",
+      "Kommersielle produkter og API brukes ikke til modelltrening som standard"
+    ],
+    "b_cons": [
+      "Samtaler som flagges for sikkerhetsgjennomgang, kan brukes uavhengig av innstillingen",
+      "Chat-appen kan håndtere kontekstvinduet rullerende, så API-grensen gjelder ikke nødvendigvis der"
+    ]
+  },
+  "schema_json": {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Hvilke modeller bruker ChatGPT og Claude?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Per 8. desember 2026 oppgir OpenAI at ChatGPT bruker GPT-6-familien, med GPT-6.2 for nivåene Instant og Thinking, og at utvalget avhenger av abonnement. Anthropic lister Claude Fable 5.2, Opus 5.5, Sonnet 5.5 og Haiku 5.5 som gjeldende modeller. Utvalget endres ofte hos begge."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Brukes samtalene mine til å trene modellene?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Det avhenger av kontotypen. På personlige ChatGPT-kontoer (Free, Plus og Pro) er deling til modellforbedring slått på som standard og kan slås av. På Claudes forbrukerkontoer brukes samtaler når brukeren har tillatt det, eller når samtalen er flagget for sikkerhetsgjennomgang. Bedriftsprodukter og API hos begge brukes ikke til trening som standard."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Hvor store dokumenter kan de håndtere?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "OpenAI oppgir et samlet kontekstvindu for resonneringsmodellene på 256 000 tokens for Go og Plus og 400 000 tokens for Pro. Anthropic oppgir 1 million tokens for de gjeldende modellene i API-et, men opplyser at chat-appen kan håndtere vinduet rullerende. Tallene gjelder ulike flater og kan ikke sammenlignes direkte."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Hvilken er best på norsk?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Marketrends har ikke funnet uavhengig dokumentasjon som rangerer tjenestene på norsk. Anthropic oppgir at modellene har flerspråklige evner, men kildene måler ikke kvaliteten på norsk. Test begge på egne oppgaver før du velger."
+        }
+      }
+    ]
+  }
+}
