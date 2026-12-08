@@ -17,7 +17,7 @@ Målt 8. desember 2026, 17:20–17:22 UTC. Kun lesing. Ingenting er endret, og P
 | PIPELINE-02.2 | PASS | 0 `editorial_*`-tabeller |
 | GitHub main direkte | UNVERIFIED | Jeg leser Lovables speiling, ikke github.com |
 
-Avvik å merke seg: Claude er ikke blant AI-klyngens sju entity-seeds. Det endrer ikke resultatet, fordi ChatGPT, Nvidia, OpenAI og Anthropic er sterke seeds. Alle tre sammenligningene treffer dermed dagens filter, uten duplikater.
+Avvik: Claude er ikke blant AI-klyngens sju entity-seeds. Resultatet er uendret, fordi ChatGPT, Nvidia, OpenAI og Anthropic er sterke seeds. Alle tre sammenligningene treffer dagens filter, uten duplikater.
 
 ## 2. GATE A – Redaksjonell kvalitet og kildeevidens
 
@@ -87,7 +87,7 @@ END $$;
 COMMIT;
 ```
 
-Postconditions som måles etterpå: 3 rader med 5 utfylte referanser, 11 NULL av 16 totalt, de fem andre sammenligningene urørt, artikler 4 483 / 4 477 / 6, 0 `editorial_*`-tabeller.
+Postconditions: 3 rader med 5 utfylte referanser, 11 NULL av 16, de fem andre sammenligningene urørt, artikler 4 483 / 4 477 / 6, 0 `editorial_*`-tabeller.
 
 Idempotens: andre kjøring endrer 0 rader, fordi oppdateringen bare treffer rader som avviker.
 
@@ -95,7 +95,7 @@ Idempotens: andre kjøring endrer 0 rader, fordi oppdateringen bare treffer rade
 
 Rollback: samme transaksjonsramme med de fem feltene satt tilbake til NULL for de tre slugene. Fremmednøklene er `ON DELETE SET NULL`, så ingenting annet påvirkes. Om triggeren tillater tilbakestilling av `updated_at` er UNVERIFIED og kontrolleres i triggerfunksjonen før kjøring.
 
-UNVERIFIED: om dataverktøyet godtar hele blokken i ett kall. Hvis ikke, brukes én enkelt oppdatering med de samme vilkårene, som er atomisk i seg selv, og timeouts settes i samme setning.
+UNVERIFIED: om dataverktøyet godtar hele blokken i ett kall. Hvis ikke, brukes én enkelt oppdatering med de samme vilkårene, som er atomisk i seg selv.
 
 ## 4. Klyngearkitekturen
 
@@ -159,4 +159,4 @@ Etter separat godkjent publisering av GATE C: synlig FAQ og JSON-LD på `/ai` ha
 
 ## Rekkefølge
 
-GATE B kan kjøres alene og gir effekt straks. GATE A og C krever tekstgodkjenning. GATE D er uavhengig. Hver port krever egen godkjenning, og ingenting publiseres uten det.
+GATE B kan kjøres alene. GATE A og C krever tekstgodkjenning. GATE D er uavhengig. Hver port godkjennes for seg, og ingenting publiseres uten det.
