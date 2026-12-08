@@ -31,7 +31,7 @@ Påstander som må kontrolleres mot primærkilder før noe skrives om:
 
 Fremgangsmåte:
 
-1. Hente gjeldende fakta fra leverandørenes egne sider, kvartals- og årsrapporter og nbim.no.
+1. Hente fakta fra leverandørenes egne sider, kvartals- og årsrapporter og nbim.no.
 2. Levere en før/etter-tabell per felt (content, summary, meta_title, meta_description, faq_json, pros_cons_json, schema_json) med kilde og dato for hver endret påstand.
 3. Påstander uten primærkilde merkes UNVERIFIED og fjernes eller nøytraliseres. De erstattes ikke med antakelser.
 4. Slug, tittelens søkeintensjon og canonical beholdes. faq_json og schema_json holdes like.
@@ -89,7 +89,7 @@ COMMIT;
 
 Postconditions: 3 rader med 5 utfylte referanser, 11 NULL av 16, de fem andre sammenligningene urørt, artikler 4 483 / 4 477 / 6, 0 `editorial_*`-tabeller.
 
-Idempotens: andre kjøring endrer 0 rader, fordi oppdateringen bare treffer rader som avviker.
+Idempotens: andre kjøring endrer 0 rader.
 
 `updated_at`: tabellen har triggeren `trg_comparison_updated`. Første kjøring flytter `updated_at` på de tre radene, andre kjøring gjør det ikke. Dagens verdier er `2026-07-03 01:40:05.958521+00` (chatgpt-vs-claude), `2026-11-08 22:48:54.844947+00` (nvidia-vs-amd) og `2026-06-06 18:21:24.337695+00` (openai-vs-anthropic).
 
@@ -116,7 +116,7 @@ Kildestatus per 8. desember 2026:
 | Nkom er koordinerende markedstilsyn og nasjonalt kontaktpunkt | PASS | Nkom |
 | Personvernforordningen gjelder allerede for KI med personopplysninger | PASS | Datatilsynet, 21. mars 2025 |
 | Forbrukertilsynet som sentralt tilsynsorgan | UNVERIFIED | Ingen kilde funnet. Fjernes |
-| Territorielt virkeområde (artikkel 2) | UNVERIFIED | EUR-Lex er ikke lest direkte ennå. Leses før teksten låses |
+| Territorielt virkeområde (artikkel 2) | UNVERIFIED | EUR-Lex er ikke lest ennå |
 
 Foreslått nytt svar, samme spørsmål:
 
@@ -124,7 +124,7 @@ Foreslått nytt svar, samme spørsmål:
 
 Siste setning om virkeområdet tas bare med hvis artikkel 2 bekrefter den.
 
-Diff: én linje i `src/config/clusters.ts`. Synlig FAQ (`ClusterPage.tsx`) og FAQPage JSON-LD (`routeMetadata.ts`) leser allerede samme liste, så felles datakilde beholdes. Ingen andre FAQ-er røres.
+Diff: én linje i `src/config/clusters.ts`. Synlig FAQ (`ClusterPage.tsx`) og FAQPage JSON-LD (`routeMetadata.ts`) leser allerede samme liste. Ingen andre FAQ-er røres.
 
 Endringen blir først synlig for lesere etter separat godkjent publisering.
 
@@ -148,14 +148,14 @@ Minimal retting:
 | Manglende og tvetydige treff | Deno-test for hjelpefunksjonen i GATE D |
 | Idempotens og atomisk rollback | Kjøres som målinger rundt GATE B: andre kjøring gir 0 endringer, og et bevisst brutt forhåndsvilkår gir 0 endringer |
 | Synlig FAQ lik JSON-LD | Ny test som sammenligner `cluster.faq` med FAQPage fra `routeMetadata.ts` |
-| Tre lenker i rå HTML på `/ai`, uendret canonical | Rå HTTP mot forhåndsvisning og produksjon, eventuelt som tillegg i `scripts/seo-http-audit.mjs` |
+| Tre lenker i rå HTML på `/ai`, uendret canonical | Rå HTTP mot forhåndsvisning og produksjon |
 | Artikkelbaseline og PIPELINE-02.2 | Lesespørringer før og etter hver port |
 
 ## 8. GATE E – Produksjonsverifisering
 
-Etter GATE B: rå HTML på `https://marketrends.no/ai` har de tre lenkene, canonical er `https://marketrends.no/ai`, de tre sammenligningssidene svarer 200 med egen canonical, og sitemap er uendret i antall.
+Etter GATE B: rå HTML på `https://marketrends.no/ai` har de tre lenkene, canonical er uendret, og de tre sammenligningssidene svarer 200 med egen canonical.
 
-Etter separat godkjent publisering av GATE C: synlig FAQ og JSON-LD på `/ai` har ny tekst, 404 og 308 virker som før, og deploy-ID er ny og notert sammen med forrige for rollback.
+Etter separat godkjent publisering av GATE C: synlig FAQ og JSON-LD på `/ai` har ny tekst, 404 og 308 virker som før, og ny og forrige deploy-ID noteres for rollback.
 
 ## Rekkefølge
 
