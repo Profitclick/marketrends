@@ -43,11 +43,7 @@ Leveransen er et tekstforslag. Skrivingen til databasen er en egen korreksjon et
 
 Status: klar til godkjenning. Ikke kjørt.
 
-Preconditions som korreksjonen selv kontrollerer:
-
-- De fem entitetene finnes med forventet navn.
-- De tre slugene finnes og er publiserte.
-- Hvert av de fem feltene er enten NULL eller allerede lik målverdien. Enhver annen verdi stopper alt.
+Preconditions som korreksjonen selv kontrollerer: de fem entitetene finnes med forventet navn, de tre slugene er publiserte, og hvert felt er NULL eller allerede lik målverdien. Alt annet stopper kjøringen.
 
 ```sql
 BEGIN;
@@ -93,7 +89,7 @@ Idempotens: andre kjøring endrer 0 rader.
 
 `updated_at`: tabellen har triggeren `trg_comparison_updated`. Første kjøring flytter `updated_at` på de tre radene, andre kjøring gjør det ikke. Dagens verdier er `2026-07-03 01:40:05.958521+00` (chatgpt-vs-claude), `2026-11-08 22:48:54.844947+00` (nvidia-vs-amd) og `2026-06-06 18:21:24.337695+00` (openai-vs-anthropic).
 
-Rollback: samme transaksjonsramme med de fem feltene satt tilbake til NULL for de tre slugene. Fremmednøklene er `ON DELETE SET NULL`, så ingenting annet påvirkes. Om triggeren tillater tilbakestilling av `updated_at` er UNVERIFIED og kontrolleres i triggerfunksjonen før kjøring.
+Rollback: samme transaksjonsramme med de fem feltene satt tilbake til NULL for de tre slugene. Om triggeren tillater tilbakestilling av `updated_at` er UNVERIFIED og kontrolleres før kjøring.
 
 UNVERIFIED: om dataverktøyet godtar hele blokken i ett kall. Hvis ikke, brukes én enkelt oppdatering med de samme vilkårene, som er atomisk i seg selv.
 
