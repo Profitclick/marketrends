@@ -176,3 +176,30 @@ Begge feilet også på opprinnelig baseline `9b96e86`, kjørt fra rene kopier (`
 | «existing admin can still read RSS configuration» | `scripts/production-access.test.ts` | feiler | feiler | Krever innlogget administratorøkt mot produksjon |
 
 Ingen eksisterende test er endret eller svekket for å oppnå PASS.
+
+## SEO-09C.2 – produksjonsklargjøring (8. desember 2026)
+
+### GATE A – SQL for innholdsoppdateringen
+- `sql/gate-a-forward.sql` og `sql/gate-a-rollback.sql`. Genereres fra de godkjente forslagene (`editorial/<slug>.json`) og fra `editorial/production-baseline.json`, som er produksjonsverdiene for de tre radene lest 8. desember 2026.
+- Samme standard som GATE B: radlås, eksakt id/slug/publisert, `pre`-hash (produksjon før) og `h`-hash (godkjent innhold, identisk med GATE B-baselinen), urørte rader kontrolleres, triggeren deaktiveres ikke, idempotent, og rollback krever de tre radtokenene fra forward (`SEO09C_A_POSTOP`).
+- Skriver bare `title, content, summary, meta_title, meta_description, faq_json, pros_cons_json, schema_json`.
+- Rekkefølge: GATE A forward → verifisering → GATE B forward. Tilbake: GATE B rollback → GATE A rollback. GATE A nekter å kjøre hvis radene har entity-referanser.
+- `pre`-hasher: chatgpt-vs-claude `d662111d…083a16`, nvidia-vs-amd `f1edfedb…0afda9`, openai-vs-anthropic `c256a1c0…681e05`.
+
+### Embeddings
+- Alle 8 rader i `comparison_pages` har `embedding IS NULL` og `embedded_at IS NULL` (lest 8. desember 2026). Ingen vektor kan bli utdatert av oppdateringen, og ingen ny embedding trengs for å holde dagens tilstand.
+- GATE A krever at begge feltene er NULL på de tre radene og avbryter ellers (A4).
+- Følge: sammenligningssidene er ikke med i semantisk duplikatkontroll, verken før eller etter. Å lage embeddings krever AI-kall og er ikke en del av SEO-09C.
+
+### Utførelsesmekanisme (avklart)
+- Lovables SQL-editor sender hele skriptet som én forespørsel, men garanterer ikke én transaksjon; `BEGIN`/`COMMIT` kan ikke brukes som atomisk ramme der. Det er ikke dokumentert at `RAISE NOTICE` vises.
+- Derfor ligger alle kontroller og den ene `UPDATE`-setningen i én `DO`-setning i hver fil. Én setning er atomisk i seg selv, og timeoutene settes også inne i blokken. Dette gjelder alle fire filer.
+- Radtokenene hentes med den avsluttende `SELECT`-setningen, som bare leser og kan kjøres alene når som helst etterpå. Den er ikke avhengig av NOTICE.
+- Migrasjonsverktøyet brukes ikke: det avviser `BEGIN`/`COMMIT`, og dette er ikke en migrasjon.
+
+### Produksjon mot main
+- Publisert commit `7dc9e82`. Forskjell i det som bygges inn i nettstedet: `src/config/clusters.ts` (FAQ-svaret på `/ai`, én linje), `src/integrations/supabase/previewAuthStorage.ts` og `types.ts` (automatiske plattformfiler).
+- Resten er dokumenter, tester og at PIPELINE-02.2-filene under `supabase/` ikke finnes på `main`.
+
+### Tester
+- `scripts/seo-09c-sql.test.ts`: to statiske GATE A-tester og A1–A3 mot isolert PostgreSQL (forward, idempotens, kjeding til GATE B, avbrudd ved avvik/embedding/referanser, rollback med og uten radtoken).

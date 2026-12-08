@@ -75,7 +75,7 @@ function resetFixture() {
       content text, summary text, pros_cons_json jsonb, faq_json jsonb, schema_json jsonb,
       meta_title text, meta_description text, published boolean NOT NULL DEFAULT false,
       created_at timestamptz NOT NULL DEFAULT '2026-01-01T00:00:00Z',
-      updated_at timestamptz NOT NULL DEFAULT now(), embedded_at timestamptz);
+      updated_at timestamptz NOT NULL DEFAULT now(), embedded_at timestamptz, embedding text);
     CREATE TRIGGER trg_comparison_updated BEFORE UPDATE ON public.comparison_pages
       FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
     INSERT INTO public.entities (id, name, type, aliases) VALUES
@@ -123,7 +123,81 @@ function rollbackWithTokens(forwardOutput: string, name = "gate-b-rollback-fille
   return runFile(name);
 }
 
+// SEO-09C.2 GATE A helpers: the fixture starts from the committed production baseline.
+type Baseline = Omit<Proposal, "published">;
+const productionBaseline = JSON.parse(
+  fs.readFileSync("docs/ops/seo-09c/editorial/production-baseline.json", "utf8"),
+) as Baseline[];
+function resetToProductionBaseline() {
+  resetFixture();
+  query("ALTER TABLE public.comparison_pages DISABLE TRIGGER trg_comparison_updated");
+  for (const b of productionBaseline) {
+    query(
+      `UPDATE public.comparison_pages SET title = ${q(b.title)}, content = ${q(b.content)}, summary = ${q(b.summary)}, ` +
+        `meta_title = ${q(b.meta_title)}, meta_description = ${q(b.meta_description)}, ` +
+        `faq_json = ${q(JSON.stringify(b.faq_json))}::jsonb, pros_cons_json = ${q(JSON.stringify(b.pros_cons_json))}::jsonb, ` +
+        `schema_json = ${q(JSON.stringify(b.schema_json))}::jsonb WHERE id = ${q(b.id)}`,
+    );
+  }
+  query("ALTER TABLE public.comparison_pages ENABLE TRIGGER trg_comparison_updated");
+}
+function gateARollbackWithTokens(forwardOutput: string) {
+  const name = "gate-a-rollback.filled.sql";
+  let sql = fs.readFileSync(path.join(SQL_DIR, "gate-a-rollback.sql"), "utf8");
+  for (const slug of SLUGS) {
+    const match = new RegExp(`SEO09C_A_POSTOP ${slug} ([0-9a-f]{64}) `).exec(forwardOutput);
+    if (!match?.[1]) throw new Error(`GATE A forward output has no post-operative token for ${slug}`);
+    sql = sql.replace(`POSTOP_TOKEN_REQUIRED_${slug}`, match[1]);
+  }
+  fs.writeFileSync(path.join(dir, name), sql);
+  return runFile(name);
+}
+
 // Static checks: run everywhere, no database needed.
+describe("SEO-09C.2 GATE A SQL artefacts (static)", () => {
+  const forward = fs.readFileSync(path.join(SQL_DIR, "gate-a-forward.sql"), "utf8");
+  const rollback = fs.readFileSync(path.join(SQL_DIR, "gate-a-rollback.sql"), "utf8");
+  const gateB = fs.readFileSync(path.join(SQL_DIR, "gate-b-forward.sql"), "utf8");
+  // The embedded editorial values are data, not statements.
+  const code = (sql: string) => sql.replace(/\$seo09c_data\$[\s\S]*?\$seo09c_data\$/g, "'DATA'");
+  const hashes = (sql: string, key: string) =>
+    [...sql.matchAll(new RegExp(`"slug":"([a-z-]+)".*?"${key}":"([0-9a-f]{64})"`, "g"))].map((m) => `${m[1]}=${m[2]}`);
+
+  test("GATE A uses the GATE B serialisation and hands over exactly the GATE B baseline", () => {
+    for (const sql of [forward, rollback]) {
+      const flat = normalize(code(sql));
+      expect(countOf(flat, CONTENT_HASH_SQL)).toBeGreaterThanOrEqual(4);
+      expect(countOf(flat, ROW_TOKEN_SQL)).toBeGreaterThanOrEqual(4);
+      expect(countOf(flat, "sha256(")).toBe(countOf(flat, CONTENT_HASH_SQL) + countOf(flat, ROW_TOKEN_SQL) + 2);
+    }
+    expect(hashes(forward, "h")).toHaveLength(3);
+    expect(hashes(forward, "h")).toEqual(hashes(gateB, "h"));
+    expect(hashes(rollback, "h")).toEqual(hashes(forward, "h"));
+    expect(hashes(rollback, "pre")).toEqual(hashes(forward, "pre"));
+    expect(hashes(forward, "pre")).toHaveLength(3);
+  });
+
+  test("GATE A is one atomic statement with timeouts, no trigger bypass and no embedding write", () => {
+    for (const sql of [forward, rollback]) {
+      const body = code(sql);
+      expect(body).toMatch(/^BEGIN;$/m);
+      expect(body.trimEnd().endsWith("COMMIT;")).toBe(true);
+      expect(body).toContain("SET LOCAL lock_timeout = '3s';");
+      expect(body).toContain("SET LOCAL statement_timeout = '15s';");
+      expect(body).toContain("PERFORM set_config('lock_timeout', '3s', true);");
+      expect(body).toContain("PERFORM set_config('statement_timeout', '15s', true);");
+      expect(body).not.toMatch(/DISABLE\s+TRIGGER|session_replication_role|ALTER\s+TABLE/i);
+      expect(countOf(body, "UPDATE public.comparison_pages")).toBe(1);
+      expect(countOf(body, "DO $seo09c$")).toBe(1);
+      expect(body).not.toMatch(/\b(INSERT|DELETE|TRUNCATE|DROP|CREATE)\b/);
+      const set = /SET title[\s\S]*?FROM jsonb_to_recordset/.exec(body)?.[0] ?? "";
+      expect(set).not.toMatch(/embedd|entity_|published|slug|created_at|updated_at/);
+    }
+    expect(forward).toContain("SEO09C_A_POSTOP");
+    for (const slug of SLUGS) expect(rollback).toContain(`"post":"POSTOP_TOKEN_REQUIRED_${slug}"`);
+  });
+});
+
 describe("SEO-09C GATE B SQL artefacts (static)", () => {
   const forward = fs.readFileSync(path.join(SQL_DIR, "gate-b-forward.sql"), "utf8");
   const rollback = fs.readFileSync(path.join(SQL_DIR, "gate-b-rollback.sql"), "utf8");
@@ -162,7 +236,7 @@ describe("SEO-09C GATE B SQL artefacts (static)", () => {
 describe.skipIf(!PG_BIN)("SEO-09C GATE B SQL in isolated PostgreSQL", () => {
   beforeAll(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "seo09c-pg-"));
-    for (const name of ["gate-b-forward.sql", "gate-b-rollback.sql"]) {
+    for (const name of ["gate-b-forward.sql", "gate-b-rollback.sql", "gate-a-forward.sql", "gate-a-rollback.sql"]) {
       fs.copyFileSync(path.join(SQL_DIR, name), path.join(dir, name));
     }
     fs.chmodSync(dir, 0o755);
@@ -332,5 +406,92 @@ describe.skipIf(!PG_BIN)("SEO-09C GATE B SQL in isolated PostgreSQL", () => {
     query("UPDATE public.comparison_pages SET title = 'Fixture 1', content = 'fixture' WHERE slug LIKE 'fixture-%'");
     const hashes = [hashOf("fixture-1"), hashOf("fixture-2"), hashOf("fixture-3")];
     expect(new Set(hashes).size).toBe(3);
+  });
+
+  // SEO-09C.2 GATE A: content update from the production baseline to the approved proposals.
+  test("A1 GATE A forward writes the approved content, is idempotent, and GATE B then accepts it", () => {
+    resetFixture();
+    const approved = contentHashes();
+    resetToProductionBaseline();
+    expect(contentHashes()).not.toBe(approved);
+    const result = runFile("gate-a-forward.sql");
+    expect(result.out).toContain("3 rows changed");
+    expect(result.code).toBe(0);
+    expect(contentHashes()).toBe(approved);
+    expect(query("SELECT count(entity_a_id) + count(entity_b_id) + count(embedding) + count(embedded_at) FROM public.comparison_pages")).toBe("0");
+    expect(query("SELECT count(*) FROM public.comparison_pages WHERE slug LIKE 'fixture-%' AND updated_at = '2026-01-01T00:00:00Z'")).toBe("5");
+    for (const slug of SLUGS) {
+      const row = query(`SELECT ${ROW_TOKEN_SQL} FROM public.comparison_pages c WHERE slug = '${slug}'`);
+      expect(countOf(result.out, `SEO09C_A_POSTOP ${slug} ${row}`)).toBe(2);
+    }
+    const again = runFile("gate-a-forward.sql");
+    expect(again.code).toBe(0);
+    expect(again.out).toContain("nothing to change");
+    const gateB = runFile("gate-b-forward.sql");
+    expect(gateB.code).toBe(0);
+    expect(state()).toBe(FINAL);
+  });
+
+  test("A2 GATE A forward aborts without writing on drifted content, an embedding or existing references", () => {
+    const baselineHashes = () => { resetToProductionBaseline(); return contentHashes(); };
+    const before = baselineHashes();
+    query("UPDATE public.comparison_pages SET summary = summary || ' drift' WHERE slug = 'nvidia-vs-amd'");
+    const drift = runFile("gate-a-forward.sql");
+    expect(drift.code).not.toBe(0);
+    expect(drift.out).toContain("A6 failed");
+    expect(query("SELECT count(*) FROM public.comparison_pages WHERE content LIKE '%## Kilder%'")).toBe("0");
+
+    resetToProductionBaseline();
+    query("UPDATE public.comparison_pages SET embedded_at = now() WHERE slug = 'chatgpt-vs-claude'");
+    const embedded = runFile("gate-a-forward.sql");
+    expect(embedded.code).not.toBe(0);
+    expect(embedded.out).toContain("A4 failed");
+    expect(contentHashes()).toBe(before);
+
+    resetToProductionBaseline();
+    query("UPDATE public.comparison_pages SET entity_a_id = '0610fb12-3dac-4830-aa5d-ed83b33b09ae' WHERE slug = 'openai-vs-anthropic'");
+    const referenced = runFile("gate-a-forward.sql");
+    expect(referenced.code).not.toBe(0);
+    expect(referenced.out).toContain("A3 failed");
+    expect(contentHashes()).toBe(before);
+  });
+
+  test("A3 GATE A rollback needs the row tokens, restores the production baseline and aborts on later changes", () => {
+    resetToProductionBaseline();
+    const before = contentHashes();
+    const forwardRun = runFile("gate-a-forward.sql");
+    expect(forwardRun.code).toBe(0);
+    const approved = contentHashes();
+
+    const withoutTokens = runFile("gate-a-rollback.sql");
+    expect(withoutTokens.code).not.toBe(0);
+    expect(withoutTokens.out).toContain("post-operative baseline missing");
+    expect(contentHashes()).toBe(approved);
+
+    const result = gateARollbackWithTokens(forwardRun.out);
+    expect(result.out).toContain("3 rows changed");
+    expect(result.code).toBe(0);
+    expect(contentHashes()).toBe(before);
+    const again = gateARollbackWithTokens(forwardRun.out);
+    expect(again.code).toBe(0);
+    expect(again.out).toContain("nothing to change");
+
+    // A later change that only moves updated_at invalidates the tokens.
+    resetToProductionBaseline();
+    const second = runFile("gate-a-forward.sql");
+    query("UPDATE public.comparison_pages SET summary = summary WHERE slug = 'chatgpt-vs-claude'");
+    const stale = gateARollbackWithTokens(second.out);
+    expect(stale.code).not.toBe(0);
+    expect(stale.out).toContain("A6 failed");
+    expect(contentHashes()).toBe(approved);
+
+    // With GATE B applied, GATE A rollback refuses until GATE B is rolled back.
+    resetToProductionBaseline();
+    const third = runFile("gate-a-forward.sql");
+    expect(runFile("gate-b-forward.sql").code).toBe(0);
+    const blocked = gateARollbackWithTokens(third.out);
+    expect(blocked.code).not.toBe(0);
+    expect(blocked.out).toContain("A3 failed");
+    expect(contentHashes()).toBe(approved);
   });
 });
