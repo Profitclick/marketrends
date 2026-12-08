@@ -37,7 +37,7 @@ Fremgangsmåte:
 4. Slug, tittelens søkeintensjon og canonical beholdes. faq_json og schema_json holdes like.
 5. Teksten skrives for hånd. Ingen generator og ingen AI Gateway-kall.
 
-Leveransen er et tekstforslag til godkjenning. Selve skrivingen til databasen er en egen datakorreksjon etter godkjenning.
+Leveransen er et tekstforslag. Skrivingen til databasen er en egen korreksjon etter godkjenning.
 
 ## 3. GATE B – Databasekorreksjon
 
@@ -99,9 +99,7 @@ UNVERIFIED: om dataverktøyet godtar hele blokken i ett kall. Hvis ikke, brukes 
 
 ## 4. Klyngearkitekturen
 
-Ingen kodeendring. `loadClusterRouteData()` i `src/lib/routeData.ts` beholdes som den er. Etter GATE B skal `/ai` vise tre sammenligninger i rå HTML fra serveren, med guidene urørt. Ingen graf-rebuild trengs, siden filteret leser seeds og sammenligninger direkte.
-
-Dette blir først synlig i forhåndsvisningen og i produksjon samtidig, fordi begge leser samme database. Ingen publisering trengs for at lenkene skal dukke opp.
+Ingen kodeendring. `loadClusterRouteData()` i `src/lib/routeData.ts` beholdes. Etter GATE B viser `/ai` tre sammenligninger i rå HTML, uten graf-rebuild og uten publisering, fordi forhåndsvisning og produksjon leser samme database.
 
 ## 5. GATE C – FAQ på /ai
 
@@ -128,7 +126,7 @@ Siste setning om virkeområdet tas bare med hvis artikkel 2 bekrefter den.
 
 Diff: én linje i `src/config/clusters.ts`. Synlig FAQ (`ClusterPage.tsx`) og FAQPage JSON-LD (`routeMetadata.ts`) leser allerede samme liste, så felles datakilde beholdes. Ingen andre FAQ-er røres.
 
-Dette er en kodeendring og blir først synlig for lesere etter en separat godkjent publisering.
+Endringen blir først synlig for lesere etter separat godkjent publisering.
 
 ## 6. GATE D – Forebyggende generatorretting (separat)
 
@@ -162,8 +160,3 @@ Etter separat godkjent publisering av GATE C: synlig FAQ og JSON-LD på `/ai` ha
 ## Rekkefølge
 
 GATE B kan kjøres alene og gir effekt straks. GATE A og C krever tekstgodkjenning. GATE D er uavhengig. Hver port krever egen godkjenning, og ingenting publiseres uten det.
-
-## Valgfrie ideer
-
-- Et eget kildefelt per FAQ i `clusters.ts`, slik at kilder vises som lenker i stedet for i løpende tekst.
-- Claude som seed i AI-klyngen. Ikke nødvendig for dette arbeidet.
