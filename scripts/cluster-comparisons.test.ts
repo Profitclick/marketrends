@@ -238,4 +238,43 @@ describe("SEO-09C editorial proposals (GATE A artefacts)", () => {
       expect(doc.content).not.toMatch(/\]\(https?:/);
     }
   });
+
+  // SEO-09C.1 review remediation.
+  test("meta titles fit in 60 characters and every source is a complete HTTPS address", () => {
+    for (const slug of slugs) {
+      const doc = load(slug);
+      expect(doc.meta_title.length).toBeLessThanOrEqual(60);
+      const sources = doc.content.slice(doc.content.indexOf("## Kilder")).split("\n").filter((line) => line.startsWith("- "));
+      expect(sources.length).toBeGreaterThanOrEqual(8);
+      for (const line of sources) {
+        expect(line, `${slug}: ${line}`).toMatch(/ https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/\S*$/);
+        expect(line.replace(/https:\/\/\S+/g, ""), `${slug}: bare domain in ${line}`).not.toMatch(/[a-z0-9-]+\.(com|no|gov)\//);
+      }
+    }
+  });
+
+  test("corrected facts are present and the outdated claims are gone", () => {
+    const raw = (slug: string) => fs.readFileSync(`docs/ops/seo-09c/editorial/${slug}.json`, "utf8");
+    const openai = raw("openai-vs-anthropic");
+    for (const fact of ["27. april 2026", "ikke lenger eksklusiv", "Amazon Bedrock", "8. september 2026", "Anthropic, PBC",
+      "19. november 2026", "ANT", "83 dollar", "93,5 milliarder", "91,6 milliarder", "26,0 milliarder", "119,5 milliarder"]) {
+      expect(openai, fact).toContain(fact);
+    }
+    for (const outdated of ["har Microsoft Azure enerett", "bare tilgjengelig gjennom Azure", "ikke tilgjengelig hos andre skyleverandører",
+      "965 milliarder", "380 milliarder dollar", "krever innlogging"]) {
+      expect(openai, outdated).not.toContain(outdated);
+    }
+    const nvidia = raw("nvidia-vs-amd");
+    for (const fact of ["115,8 milliarder", "13,4 milliarder", "612 010 222 138", "122 277 654 784", "1,28 prosent", "1,30 prosent",
+      "Rapporterte regnskapstall", "Selskapenes egne ytelsespåstander", "Uavhengige benchmarkresultater", "https://www.nbim.no/no/beholdningene/"]) {
+      expect(nvidia, fact).toContain(fact);
+    }
+    expect(nvidia).not.toContain("kjøper sjelden");
+    const chatgpt = raw("chatgpt-vs-claude");
+    for (const fact of ["ChatGPT for enkeltpersoner", "OpenAI API", "Claude for forbrukere", "Claude for Work og Anthropic API",
+      "sikkerhetsklassifikatorer", "Bedriftsavtaler", "https://developers.openai.com/api/docs/guides/your-data"]) {
+      expect(chatgpt, fact).toContain(fact);
+    }
+    for (const outdated of ["krever innlogging", "slått på som standard"]) expect(chatgpt).not.toContain(outdated);
+  });
 });

@@ -12,8 +12,16 @@ import path from "node:path";
 const PG_BIN = process.env["SEO09C_PG_BIN"];
 const SQL_DIR = "docs/ops/seo-09c/sql";
 const SLUGS = ["chatgpt-vs-claude", "nvidia-vs-amd", "openai-vs-anthropic"] as const;
-const HASH_EXPR =
-  "md5(concat_ws(E'\\x1f', title, content, summary, meta_title, meta_description, faq_json::text, pros_cons_json::text, schema_json::text, entity_a, entity_b, published::text))";
+// Canonical serialisation. Both SQL files must contain exactly these expressions (see the static test).
+const CONTENT_HASH_SQL =
+  "encode(sha256(convert_to(jsonb_build_object( 'title', c.title, 'content', c.content, 'summary', c.summary, " +
+  "'meta_title', c.meta_title, 'meta_description', c.meta_description, 'faq_json', c.faq_json, " +
+  "'pros_cons_json', c.pros_cons_json, 'schema_json', c.schema_json, 'entity_a', c.entity_a, " +
+  "'entity_b', c.entity_b, 'published', c.published)::text, 'UTF8')), 'hex')";
+const ROW_TOKEN_SQL = "encode(sha256(convert_to(to_jsonb(c)::text, 'UTF8')), 'hex')";
+const HASH_EXPR = CONTENT_HASH_SQL;
+const normalize = (sql: string) => sql.replace(/\s+/g, " ");
+const countOf = (text: string, part: string) => text.split(part).length - 1;
 
 type Proposal = {
   id: string; slug: string; title: string; summary: string; content: string;
@@ -66,7 +74,8 @@ function resetFixture() {
       entity_b_id uuid REFERENCES public.entities(id) ON DELETE SET NULL,
       content text, summary text, pros_cons_json jsonb, faq_json jsonb, schema_json jsonb,
       meta_title text, meta_description text, published boolean NOT NULL DEFAULT false,
-      updated_at timestamptz NOT NULL DEFAULT now());
+      created_at timestamptz NOT NULL DEFAULT '2026-01-01T00:00:00Z',
+      updated_at timestamptz NOT NULL DEFAULT now(), embedded_at timestamptz);
     CREATE TRIGGER trg_comparison_updated BEFORE UPDATE ON public.comparison_pages
       FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
     INSERT INTO public.entities (id, name, type, aliases) VALUES
@@ -100,7 +109,55 @@ const INITIAL =
 const FINAL =
   "chatgpt-vs-claude:863a6a5c-79f7-4a2e-bb91-7b16ab21c381:694cb358-bae7-44e8-876a-dc10a1d3de95:true fixture-1:NULL:NULL:false fixture-2:NULL:NULL:false fixture-3:NULL:NULL:false fixture-4:NULL:NULL:false fixture-5:NULL:NULL:false nvidia-vs-amd:bbda4af7-ff76-4b70-8d1f-1d507fc3a136:NULL:true openai-vs-anthropic:0610fb12-3dac-4830-aa5d-ed83b33b09ae:c379eb03-b1d5-40d1-86a7-ab3635b15088:true";
 const contentHashes = () =>
-  query(`SELECT string_agg(slug || '=' || ${HASH_EXPR}, ' ' ORDER BY slug) FROM public.comparison_pages WHERE slug NOT LIKE 'fixture-%'`);
+  query(`SELECT string_agg(slug || '=' || ${HASH_EXPR}, ' ' ORDER BY slug) FROM public.comparison_pages c WHERE slug NOT LIKE 'fixture-%'`);
+
+// Takes the post-operative row tokens printed by the forward run and writes a rollback file that carries them.
+function rollbackWithTokens(forwardOutput: string, name = "gate-b-rollback-filled.sql") {
+  let sql = fs.readFileSync(path.join(SQL_DIR, "gate-b-rollback.sql"), "utf8");
+  for (const slug of SLUGS) {
+    const match = new RegExp(`SEO09C_POSTOP ${slug} ([0-9a-f]{64}) `).exec(forwardOutput);
+    if (!match?.[1]) throw new Error(`forward output has no post-operative token for ${slug}`);
+    sql = sql.replace(`POSTOP_TOKEN_REQUIRED_${slug}`, match[1]);
+  }
+  fs.writeFileSync(path.join(dir, name), sql);
+  return runFile(name);
+}
+
+// Static checks: run everywhere, no database needed.
+describe("SEO-09C GATE B SQL artefacts (static)", () => {
+  const forward = fs.readFileSync(path.join(SQL_DIR, "gate-b-forward.sql"), "utf8");
+  const rollback = fs.readFileSync(path.join(SQL_DIR, "gate-b-rollback.sql"), "utf8");
+
+  test("both files use the identical unambiguous serialisation", () => {
+    for (const sql of [forward, rollback]) {
+      const flat = normalize(sql);
+      expect(countOf(flat, CONTENT_HASH_SQL)).toBeGreaterThanOrEqual(2);
+      expect(countOf(flat, ROW_TOKEN_SQL)).toBeGreaterThanOrEqual(3);
+      // Every sha256 in the file is one of the two canonical expressions (plus the aggregate over row tokens).
+      expect(countOf(flat, "sha256(")).toBe(countOf(flat, CONTENT_HASH_SQL) + countOf(flat, ROW_TOKEN_SQL) + 2);
+      expect(flat).not.toContain("concat_ws");
+      expect(flat).not.toContain("md5(");
+    }
+    const baseline = (sql: string) => [...sql.matchAll(/"slug":"([a-z-]+)".*?"h":"([0-9a-f]{64})"/g)].map((m) => `${m[1]}=${m[2]}`);
+    expect(baseline(forward)).toHaveLength(3);
+    expect(baseline(rollback)).toEqual(baseline(forward));
+  });
+
+  test("transaction, timeouts and trigger are not bypassed", () => {
+    for (const sql of [forward, rollback]) {
+      expect(sql).toMatch(/^BEGIN;$/m);
+      expect(sql.trimEnd().endsWith("COMMIT;")).toBe(true);
+      expect(sql).toContain("SET LOCAL lock_timeout = '3s';");
+      expect(sql).toContain("SET LOCAL statement_timeout = '15s';");
+      expect(sql).toContain("SET LOCAL TimeZone = 'UTC';");
+      expect(sql).not.toMatch(/DISABLE\s+TRIGGER|session_replication_role|ALTER\s+TABLE/i);
+      expect(countOf(sql, "UPDATE public.comparison_pages")).toBe(1);
+      expect(sql).not.toMatch(/\b(INSERT|DELETE|TRUNCATE|DROP|CREATE)\b/);
+    }
+    expect(forward).toContain("SEO09C_POSTOP");
+    for (const slug of SLUGS) expect(rollback).toContain(`"post":"POSTOP_TOKEN_REQUIRED_${slug}"`);
+  });
+});
 
 describe.skipIf(!PG_BIN)("SEO-09C GATE B SQL in isolated PostgreSQL", () => {
   beforeAll(() => {
@@ -191,15 +248,16 @@ describe.skipIf(!PG_BIN)("SEO-09C GATE B SQL in isolated PostgreSQL", () => {
 
   test("T16 conditional rollback restores the five NULL references", () => {
     resetFixture();
-    expect(runFile("gate-b-forward.sql").code).toBe(0);
+    const forwardRun = runFile("gate-b-forward.sql");
+    expect(forwardRun.code).toBe(0);
     const before = contentHashes();
-    const result = runFile("gate-b-rollback.sql");
+    const result = rollbackWithTokens(forwardRun.out);
     expect(result.out).toContain("3 rows changed");
     expect(result.code).toBe(0);
     expect(query("SELECT count(entity_a_id) + count(entity_b_id) FROM public.comparison_pages")).toBe("0");
     expect(contentHashes()).toBe(before);
     expect(query("SELECT count(*) FROM public.comparison_pages WHERE published")).toBe("8");
-    const again = runFile("gate-b-rollback.sql");
+    const again = rollbackWithTokens(forwardRun.out);
     expect(again.code).toBe(0);
     expect(again.out).toContain("nothing to change");
   });
@@ -212,5 +270,67 @@ describe.skipIf(!PG_BIN)("SEO-09C GATE B SQL in isolated PostgreSQL", () => {
     expect(result.code).not.toBe(0);
     expect(result.out).toContain("P4/P5 failed");
     expect(query("SELECT count(entity_a_id) + count(entity_b_id) FROM public.comparison_pages")).toBe("5");
+  });
+
+  test("T18 forward reports the exact post-operative baseline, and rollback refuses to run without it", () => {
+    resetFixture();
+    const forwardRun = runFile("gate-b-forward.sql");
+    expect(forwardRun.code).toBe(0);
+    for (const slug of SLUGS) {
+      const row = query(`SELECT ${ROW_TOKEN_SQL} || ' ' || to_char(c.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM public.comparison_pages c WHERE slug = '${slug}'`);
+      // Printed twice: as NOTICE and as a result set.
+      expect(countOf(forwardRun.out, `SEO09C_POSTOP ${slug} ${row}`)).toBe(2);
+    }
+    const repeat = runFile("gate-b-forward.sql");
+    for (const slug of SLUGS) {
+      const line = new RegExp(`SEO09C_POSTOP ${slug} [0-9a-f]{64} \\S+`).exec(forwardRun.out)?.[0] ?? "missing";
+      expect(repeat.out).toContain(line);
+    }
+    const withoutTokens = runFile("gate-b-rollback.sql");
+    expect(withoutTokens.code).not.toBe(0);
+    expect(withoutTokens.out).toContain("post-operative baseline missing");
+    expect(state()).toBe(FINAL);
+  });
+
+  test("T19 rollback aborts when a later change only moved updated_at", () => {
+    resetFixture();
+    const forwardRun = runFile("gate-b-forward.sql");
+    expect(forwardRun.code).toBe(0);
+    const before = contentHashes();
+    // No column value changes; the existing trigger alone moves updated_at.
+    query("UPDATE public.comparison_pages SET published = published WHERE slug = 'openai-vs-anthropic'");
+    expect(contentHashes()).toBe(before);
+    const result = rollbackWithTokens(forwardRun.out);
+    expect(result.code).not.toBe(0);
+    expect(result.out).toContain("2 of 3 rows match the verified post-operative baseline");
+    expect(query("SELECT count(entity_a_id) + count(entity_b_id) FROM public.comparison_pages")).toBe("5");
+  });
+
+  test("T20 rollback aborts when a field outside the content hash changed", () => {
+    resetFixture();
+    const forwardRun = runFile("gate-b-forward.sql");
+    expect(forwardRun.code).toBe(0);
+    const before = contentHashes();
+    // Fixture-only: the trigger is switched off here so that updated_at stays identical and
+    // only embedded_at differs. The SQL artefacts themselves never touch the trigger.
+    query("ALTER TABLE public.comparison_pages DISABLE TRIGGER trg_comparison_updated");
+    query("UPDATE public.comparison_pages SET embedded_at = '2026-02-02T00:00:00Z' WHERE slug = 'nvidia-vs-amd'");
+    query("ALTER TABLE public.comparison_pages ENABLE TRIGGER trg_comparison_updated");
+    expect(contentHashes()).toBe(before);
+    const result = rollbackWithTokens(forwardRun.out);
+    expect(result.code).not.toBe(0);
+    expect(result.out).toContain("2 of 3 rows match the verified post-operative baseline");
+    expect(query("SELECT count(entity_a_id) + count(entity_b_id) FROM public.comparison_pages")).toBe("5");
+  });
+
+  test("T21 serialisation keeps NULL and field boundaries apart", () => {
+    resetFixture();
+    const hashOf = (slug: string) => query(`SELECT ${CONTENT_HASH_SQL} FROM public.comparison_pages c WHERE slug = '${slug}'`);
+    query("UPDATE public.comparison_pages SET summary = 'x', meta_title = NULL WHERE slug = 'fixture-1'");
+    query("UPDATE public.comparison_pages SET summary = NULL, meta_title = 'x' WHERE slug = 'fixture-2'");
+    query("UPDATE public.comparison_pages SET summary = '', meta_title = 'x' WHERE slug = 'fixture-3'");
+    query("UPDATE public.comparison_pages SET title = 'Fixture 1', content = 'fixture' WHERE slug LIKE 'fixture-%'");
+    const hashes = [hashOf("fixture-1"), hashOf("fixture-2"), hashOf("fixture-3")];
+    expect(new Set(hashes).size).toBe(3);
   });
 });

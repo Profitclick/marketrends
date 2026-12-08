@@ -1,4 +1,4 @@
--- SEO-09C GATE B – forward entity repair for comparison_pages
+-- SEO-09C GATE B – forward entity repair for comparison_pages (revised in SEO-09C.1)
 --
 -- OPERATIONAL ARTIFACT. NOT A MIGRATION. Never place this file in a migrations folder.
 -- Run only after separate, explicit production approval, and only after the GATE A
@@ -11,18 +11,34 @@
 --
 -- Changes exactly: entity_a_id / entity_b_id on three rows (five references).
 -- The existing trigger trg_comparison_updated sets updated_at = now() on those rows.
+-- The trigger is not disabled.
 -- Idempotent: a second run against the verified end state changes zero rows.
+--
+-- OUTPUT TO KEEP: three lines "SEO09C_POSTOP <slug> <row token> <updated_at UTC>", as
+-- NOTICE and as a result set. They are the exact post-operative baseline. The rollback
+-- file refuses to run without these three row tokens.
+--
+-- Serialisation (identical in gate-b-forward.sql and gate-b-rollback.sql, verified by test):
+--   content hash  h    = sha256 over an explicit JSONB object with named fields
+--                        (title, content, summary, meta_title, meta_description, faq_json,
+--                        pros_cons_json, schema_json, entity_a, entity_b, published).
+--                        NULL stays JSON null and every value is bound to its field name,
+--                        so NULL/empty and neighbouring fields cannot be confused.
+--   row token     post = sha256 over to_jsonb(row): every column by name, including
+--                        entity_a_id, entity_b_id, created_at, updated_at, embedded_at, embedding.
+--   The transaction runs with TimeZone = UTC so timestamps serialise identically everywhere.
 
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '15s';
+SET LOCAL TimeZone = 'UTC';
 
 DO $seo09c$
 DECLARE
   tgt CONSTANT jsonb := '[
-    {"id":"a065b96d-a1d9-4dc9-b4de-595232e5ce71","slug":"chatgpt-vs-claude","a":"863a6a5c-79f7-4a2e-bb91-7b16ab21c381","b":"694cb358-bae7-44e8-876a-dc10a1d3de95","h":"b2758bf30ca3847e3a487fdbeaffd400"},
-    {"id":"c74c4327-647d-4f68-8d3f-f0f4d1d1654d","slug":"nvidia-vs-amd","a":"bbda4af7-ff76-4b70-8d1f-1d507fc3a136","b":null,"h":"c6384462886afd1cca06b977836bbd00"},
-    {"id":"0e8ac83f-32e1-4982-b401-dfca98b71702","slug":"openai-vs-anthropic","a":"0610fb12-3dac-4830-aa5d-ed83b33b09ae","b":"c379eb03-b1d5-40d1-86a7-ab3635b15088","h":"4de5cab0fbce4c62d29aa22ea4556cfc"}
+    {"id":"a065b96d-a1d9-4dc9-b4de-595232e5ce71","slug":"chatgpt-vs-claude","a":"863a6a5c-79f7-4a2e-bb91-7b16ab21c381","b":"694cb358-bae7-44e8-876a-dc10a1d3de95","h":"978a490dcc2d2df4ef3dcd20a885d451c9e26b907524d2a253d6ad2282b69e8f"},
+    {"id":"c74c4327-647d-4f68-8d3f-f0f4d1d1654d","slug":"nvidia-vs-amd","a":"bbda4af7-ff76-4b70-8d1f-1d507fc3a136","b":null,"h":"486b47e8083a0cdcb38d061a8ac34a8a23cff74cb471687b2732bc2d26577976"},
+    {"id":"0e8ac83f-32e1-4982-b401-dfca98b71702","slug":"openai-vs-anthropic","a":"0610fb12-3dac-4830-aa5d-ed83b33b09ae","b":"c379eb03-b1d5-40d1-86a7-ab3635b15088","h":"37710c6137e364fe0f6f2551d83ec875de36482acf81392142c285264ebbe82c"}
   ]';
   n int;
   n_initial int;
@@ -31,10 +47,12 @@ DECLARE
   entities_before bigint;
   others_before text;
   others_after text;
+  r record;
 BEGIN
-  -- Timeouts are repeated here so they also hold if the block is sent as a single statement.
+  -- Repeated here so they also hold if the block is sent as a single statement.
   PERFORM set_config('lock_timeout', '3s', true);
   PERFORM set_config('statement_timeout', '15s', true);
+  PERFORM set_config('TimeZone', 'UTC', true);
 
   -- P1: the five entities exist with the expected name and type.
   SELECT count(*) INTO n
@@ -78,11 +96,13 @@ BEGIN
   -- P4/P5: exact id, slug, publication status and approved content baseline.
   SELECT count(*) INTO n
     FROM public.comparison_pages c
-    JOIN jsonb_to_recordset(tgt) AS t(id uuid, slug text, a uuid, b uuid, h text) ON c.id = t.id
+    JOIN jsonb_to_recordset(tgt) AS t(id uuid, slug text, h text) ON c.id = t.id
    WHERE c.slug = t.slug AND c.published
-     AND md5(concat_ws(E'\x1f', c.title, c.content, c.summary, c.meta_title, c.meta_description,
-             c.faq_json::text, c.pros_cons_json::text, c.schema_json::text,
-             c.entity_a, c.entity_b, c.published::text)) = t.h;
+     AND encode(sha256(convert_to(jsonb_build_object(
+             'title', c.title, 'content', c.content, 'summary', c.summary,
+             'meta_title', c.meta_title, 'meta_description', c.meta_description,
+             'faq_json', c.faq_json, 'pros_cons_json', c.pros_cons_json, 'schema_json', c.schema_json,
+             'entity_a', c.entity_a, 'entity_b', c.entity_b, 'published', c.published)::text, 'UTF8')), 'hex') = t.h;
   IF n <> 3 THEN RAISE EXCEPTION 'SEO-09C P4/P5 failed: % of 3 rows match the approved baseline', n; END IF;
 
   -- P6/P7: all three rows are in the original state, or all three in the end state.
@@ -90,14 +110,11 @@ BEGIN
          count(*) FILTER (WHERE c.entity_a_id = t.a AND c.entity_b_id IS NOT DISTINCT FROM t.b)
     INTO n_initial, n_final
     FROM public.comparison_pages c
-    JOIN jsonb_to_recordset(tgt) AS t(id uuid, slug text, a uuid, b uuid, h text) ON c.id = t.id;
+    JOIN jsonb_to_recordset(tgt) AS t(id uuid, a uuid, b uuid) ON c.id = t.id;
 
   -- Snapshot of everything this operation must not touch.
   SELECT count(*) INTO entities_before FROM public.entities;
-  SELECT md5(coalesce(string_agg(concat_ws('|', c.id, c.slug, c.published, c.entity_a_id, c.entity_b_id, c.updated_at,
-           md5(concat_ws(E'\x1f', c.title, c.content, c.summary, c.meta_title, c.meta_description,
-               c.faq_json::text, c.pros_cons_json::text, c.schema_json::text, c.entity_a, c.entity_b))),
-           ',' ORDER BY c.id), ''))
+  SELECT encode(sha256(convert_to(coalesce(string_agg(encode(sha256(convert_to(to_jsonb(c)::text, 'UTF8')), 'hex'), ',' ORDER BY c.id), ''), 'UTF8')), 'hex')
     INTO others_before
     FROM public.comparison_pages c
    WHERE c.id NOT IN (SELECT t.id FROM jsonb_to_recordset(tgt) AS t(id uuid));
@@ -110,9 +127,11 @@ BEGIN
       FROM jsonb_to_recordset(tgt) AS t(id uuid, slug text, a uuid, b uuid, h text)
      WHERE c.id = t.id AND c.slug = t.slug AND c.published
        AND c.entity_a_id IS NULL AND c.entity_b_id IS NULL
-       AND md5(concat_ws(E'\x1f', c.title, c.content, c.summary, c.meta_title, c.meta_description,
-               c.faq_json::text, c.pros_cons_json::text, c.schema_json::text,
-               c.entity_a, c.entity_b, c.published::text)) = t.h;
+       AND encode(sha256(convert_to(jsonb_build_object(
+             'title', c.title, 'content', c.content, 'summary', c.summary,
+             'meta_title', c.meta_title, 'meta_description', c.meta_description,
+             'faq_json', c.faq_json, 'pros_cons_json', c.pros_cons_json, 'schema_json', c.schema_json,
+             'entity_a', c.entity_a, 'entity_b', c.entity_b, 'published', c.published)::text, 'UTF8')), 'hex') = t.h;
     GET DIAGNOSTICS changed = ROW_COUNT;
     IF changed <> 3 THEN RAISE EXCEPTION 'SEO-09C update failed: changed % rows, expected 3', changed; END IF;
   ELSE
@@ -125,9 +144,11 @@ BEGIN
     JOIN jsonb_to_recordset(tgt) AS t(id uuid, slug text, a uuid, b uuid, h text) ON c.id = t.id
    WHERE c.slug = t.slug AND c.published
      AND c.entity_a_id = t.a AND c.entity_b_id IS NOT DISTINCT FROM t.b
-     AND md5(concat_ws(E'\x1f', c.title, c.content, c.summary, c.meta_title, c.meta_description,
-             c.faq_json::text, c.pros_cons_json::text, c.schema_json::text,
-             c.entity_a, c.entity_b, c.published::text)) = t.h;
+     AND encode(sha256(convert_to(jsonb_build_object(
+             'title', c.title, 'content', c.content, 'summary', c.summary,
+             'meta_title', c.meta_title, 'meta_description', c.meta_description,
+             'faq_json', c.faq_json, 'pros_cons_json', c.pros_cons_json, 'schema_json', c.schema_json,
+             'entity_a', c.entity_a, 'entity_b', c.entity_b, 'published', c.published)::text, 'UTF8')), 'hex') = t.h;
   IF n <> 3 THEN RAISE EXCEPTION 'SEO-09C postcondition failed: % of 3 rows in the exact end state', n; END IF;
 
   SELECT count(c.entity_a_id) + count(c.entity_b_id) INTO n
@@ -139,10 +160,7 @@ BEGIN
    WHERE id = 'c74c4327-647d-4f68-8d3f-f0f4d1d1654d' AND entity_b_id IS NULL;
   IF n <> 1 THEN RAISE EXCEPTION 'SEO-09C postcondition failed: AMD reference is not NULL'; END IF;
 
-  SELECT md5(coalesce(string_agg(concat_ws('|', c.id, c.slug, c.published, c.entity_a_id, c.entity_b_id, c.updated_at,
-           md5(concat_ws(E'\x1f', c.title, c.content, c.summary, c.meta_title, c.meta_description,
-               c.faq_json::text, c.pros_cons_json::text, c.schema_json::text, c.entity_a, c.entity_b))),
-           ',' ORDER BY c.id), ''))
+  SELECT encode(sha256(convert_to(coalesce(string_agg(encode(sha256(convert_to(to_jsonb(c)::text, 'UTF8')), 'hex'), ',' ORDER BY c.id), ''), 'UTF8')), 'hex')
     INTO others_after
     FROM public.comparison_pages c
    WHERE c.id NOT IN (SELECT t.id FROM jsonb_to_recordset(tgt) AS t(id uuid));
@@ -153,8 +171,24 @@ BEGIN
   SELECT count(*) INTO n FROM public.entities;
   IF n <> entities_before THEN RAISE EXCEPTION 'SEO-09C postcondition failed: entity count changed'; END IF;
 
+  -- Exact state of the three rows after this run, including updated_at.
+  FOR r IN
+    SELECT c.slug, encode(sha256(convert_to(to_jsonb(c)::text, 'UTF8')), 'hex') AS post, c.updated_at
+      FROM public.comparison_pages c
+     WHERE c.id IN (SELECT t.id FROM jsonb_to_recordset(tgt) AS t(id uuid))
+     ORDER BY c.slug
+  LOOP
+    RAISE NOTICE 'SEO09C_POSTOP % % %', r.slug, r.post, to_char(r.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
+  END LOOP;
+
   RAISE NOTICE 'SEO-09C GATE B forward: % rows changed', changed;
 END
 $seo09c$;
+
+-- The same state as a result set, still inside the transaction.
+SELECT 'SEO09C_POSTOP ' || c.slug || ' ' || encode(sha256(convert_to(to_jsonb(c)::text, 'UTF8')), 'hex') || ' ' || to_char(c.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+  FROM public.comparison_pages c
+ WHERE c.id IN ('a065b96d-a1d9-4dc9-b4de-595232e5ce71', 'c74c4327-647d-4f68-8d3f-f0f4d1d1654d', '0e8ac83f-32e1-4982-b401-dfca98b71702')
+ ORDER BY c.slug;
 
 COMMIT;
