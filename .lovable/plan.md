@@ -1,6 +1,6 @@
 # SEO-09C – Comparison Integrity & AI Hub Remediation
 
-Målt 8. desember 2026, 17:20–17:22 UTC. Kun lesing. Ingenting er endret, og PIPELINE-02.2 forblir NO-GO.
+Målt 8. desember 2026, 17:20–17:22 UTC. Kun lesing. PIPELINE-02.2 forblir NO-GO.
 
 ## 1. Baseline
 
@@ -15,15 +15,15 @@ Målt 8. desember 2026, 17:20–17:22 UTC. Kun lesing. Ingenting er endret, og P
 | De fem UUID-ene | PASS | ChatGPT (product), Claude (product), Nvidia (company), OpenAI (company), Anthropic (company). Navn og type stemmer |
 | AMD | PASS | Ingen entitet med navn eller alias AMD. Forblir NULL |
 | PIPELINE-02.2 | PASS | 0 `editorial_*`-tabeller |
-| GitHub main direkte | UNVERIFIED | Jeg leser Lovables speiling, ikke github.com |
+| GitHub main direkte | UNVERIFIED | Kun Lovables speiling er lest |
 
 Avvik: Claude er ikke blant AI-klyngens sju entity-seeds. Resultatet er uendret, fordi ChatGPT, Nvidia, OpenAI og Anthropic er sterke seeds. Alle tre sammenligningene treffer dagens filter, uten duplikater.
 
 ## 2. GATE A – Redaksjonell kvalitet og kildeevidens
 
-Status: FAIL i dag. Alle erstatningsfakta er UNVERIFIED til kildene er sjekket.
+Status: FAIL i dag. Erstatningsfakta er UNVERIFIED til kildene er sjekket.
 
-Påstander som må kontrolleres mot primærkilder før noe skrives om:
+Påstander som må kontrolleres mot primærkilder:
 
 - `chatgpt-vs-claude`: «GPT-4o-arkitekturen», «Claude 3.5 Sonnet», «opptil 200 000 tokens», DALL-E og GPT Store, «for 2024» i meta_title, påstanden om at standardversjoner bruker data til trening, og den udokumenterte fordelen på norske referanser.
 - `nvidia-vs-amd`: «(2024)» i meta_title, «H100 og den kommende Blackwell», MI300-serien, «80–90 % markedsandel» uten kilde, og Oljefondets eierandeler.
@@ -134,7 +134,7 @@ Minimal retting:
 2. Oppslaget gjenbruker eksisterende `find_entity_by_normalized_name`. Om den også dekker alias er UNVERIFIED og avklares først.
 3. `none` gir NULL og logges. `ambiguous` gir NULL og logges for manuell kontroll. Ingen entiteter opprettes.
 4. Ved oppdatering av en eksisterende side overskrives aldri en utfylt ID med NULL, og innhold overskrives fortsatt bare med eksplisitt `allow_update`, som i dag.
-5. Funksjonen deployes ikke og kjøres ikke uten egen godkjenning.
+5. Funksjonen deployes og kjøres ikke uten egen godkjenning.
 
 ## 7. Tester
 
