@@ -106,6 +106,13 @@
       "when": 1795338541633,
       "tag": "0014_tighten_open_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796828765949,
+      "tag": "0015_restrict_authors_read_to_admins",
+      "breakpoints": true
     }
   ]
 }
