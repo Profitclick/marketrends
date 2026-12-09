@@ -132,8 +132,11 @@ const Trending = () => {
       }
       setTrendingNow(ranked.slice(0, 8));
 
-      setRisingTopics(((risingT.data as any) || []) as TopicRow[]);
-      setGrowingTopics(((growingT.data as any) || []) as TopicRow[]);
+      // A list is shown only when the archive holds the signal its heading names.
+      setRisingTopics((((risingT.data as any) || []) as TopicRow[]).filter((t) => (t.momentum_score ?? 0) > 0));
+      setGrowingTopics((((growingT.data as any) || []) as TopicRow[])
+        .filter((t) => (t.articles_last_7d ?? 0) > 0)
+        .sort((a, b) => (b.articles_last_7d ?? 0) - (a.articles_last_7d ?? 0)));
       setTrendingEntities(((topE.data as any) || []) as EntityRow[]);
       setCryptoEntities(((cryptoE.data as any) || []) as EntityRow[]);
       setAiEntities(((aiE.data as any) || []) as EntityRow[]);
@@ -146,8 +149,8 @@ const Trending = () => {
   return (
     <div className="min-h-dvh bg-background">
       <SEOHead
-        title="Trending nå – Hva beveger markedet i dag?"
-        description="Oversikt over ferske saker, temaer i vekst og mest omtalte aktører innen finans, krypto, AI og teknologi i Norge."
+        title="Mest omtalt – temaer og aktører i dekningen vår"
+        description="Oversikt over de nyeste sakene og de mest omtalte temaene og aktørene i Marketrends sin dekning av finans, krypto, AI og teknologi."
         canonicalUrl={`${BASE}/trending`}
         ogType="website"
       />
@@ -159,15 +162,15 @@ const Trending = () => {
         <header className="mb-10 pb-6 border-b-2 border-foreground">
           <div className="flex items-center gap-2 mb-3" style={{ fontFamily: "'Inter', sans-serif" }}>
             <span className="text-[11px] font-bold uppercase tracking-widest text-destructive">
-              Markedspuls
+              Dekningsoversikt
             </span>
           </div>
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif font-bold leading-[1.05] mb-3">
-            Trending nå
+            Mest omtalt
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl leading-relaxed">
-            Hva er det norske finans- og teknologi-Norge snakker om akkurat nå?
-            Oversikt over ferske saker, temaer i vekst og mest omtalte aktører.
+            De nyeste sakene og de temaene og aktørene vi har omtalt mest.
+            Rangeringene bygger på antall saker i vårt eget arkiv, ikke på lesertall eller søkedata.
           </p>
         </header>
 
@@ -179,7 +182,7 @@ const Trending = () => {
               style={{ fontFamily: "'Inter', sans-serif" }}
             >
               <Flame className="h-4 w-4 text-destructive" />
-              Trending nå
+              Nyeste saker
             </h2>
             <span
               className="text-[10px] uppercase tracking-wider text-muted-foreground"
@@ -189,7 +192,7 @@ const Trending = () => {
             </span>
           </div>
           {trendingNow.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Ingen ferske saker akkurat nå.</p>
+            <p className="text-sm text-muted-foreground">Ingen saker er publisert de siste 24 timene.</p>
           ) : (
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
               {trendingNow.map((a, i) => (
@@ -226,27 +229,27 @@ const Trending = () => {
         </section>
 
         {/* Two-column trending topics */}
-        <section className="grid md:grid-cols-2 gap-x-10 gap-y-10 mb-14">
-          <div>
+        <section className="grid gap-x-10 gap-y-10 md:grid-flow-col md:auto-cols-fr empty:hidden mb-14">
+          {risingTopics.length > 0 && <div>
             <h2
               className="text-xs font-bold uppercase tracking-widest mb-5 pb-3 border-b-2 border-foreground flex items-center gap-2"
               style={{ fontFamily: "'Inter', sans-serif" }}
             >
               <Zap className="h-4 w-4" />
-              Stiger raskt
+              Økt dekning siste uke
             </h2>
             <TopicList rows={risingTopics} metric="momentum" />
-          </div>
-          <div>
+          </div>}
+          {growingTopics.length > 0 && <div>
             <h2
               className="text-xs font-bold uppercase tracking-widest mb-5 pb-3 border-b-2 border-foreground flex items-center gap-2"
               style={{ fontFamily: "'Inter', sans-serif" }}
             >
               <TrendingUp className="h-4 w-4" />
-              Raskest voksende temaer
+              Flest saker siste 7 dager
             </h2>
             <TopicList rows={growingTopics} metric="velocity" />
-          </div>
+          </div>}
         </section>
 
         {/* Most connected stories; each list hides itself when empty */}
@@ -262,7 +265,7 @@ const Trending = () => {
             style={{ fontFamily: "'Inter', sans-serif" }}
           >
             <Activity className="h-4 w-4" />
-            Trending selskaper og aktører
+            Mest omtalte selskaper og aktører
           </h2>
           <EntityGrid rows={trendingEntities} />
         </section>
@@ -274,7 +277,7 @@ const Trending = () => {
               style={{ fontFamily: "'Inter', sans-serif" }}
             >
               <Coins className="h-4 w-4" />
-              Trending krypto
+              Mest omtalt innen krypto
             </h2>
             <EntityList rows={cryptoEntities} />
           </div>
@@ -284,7 +287,7 @@ const Trending = () => {
               style={{ fontFamily: "'Inter', sans-serif" }}
             >
               <Cpu className="h-4 w-4" />
-              Trending AI &amp; teknologi
+              Mest omtalt innen AI og teknologi
             </h2>
             <EntityList rows={aiEntities} />
           </div>

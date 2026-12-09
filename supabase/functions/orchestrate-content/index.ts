@@ -7,6 +7,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { requireAdmin, unauthorized, internalHeaders } from "../_shared/admin-auth.ts";
 import { startRun, finishRun, lockedResponse } from "../_shared/run-lock.ts";
 import { must, mustOk } from "../_shared/must.ts";
+import { generationEnabled, GENERATION_DISABLED_BODY } from "../_shared/generation-gate.ts";
 import { runDispatch, STATUS_FOR_STATE, type DispatchDeps, type Opportunity } from "./dispatch.ts";
 
 const MAX_PER_RUN = 3;
@@ -75,11 +76,15 @@ Deno.serve(async (req) => {
 
   if (dryRun) {
     try {
-      return json({ ok: true, ...(await runDispatch(deps, { dryRun: true, limit: MAX_PER_RUN, runId: null })) });
+      return json({ ok: true, generation_enabled: generationEnabled(), ...(await runDispatch(deps, { dryRun: true, limit: MAX_PER_RUN, runId: null })) });
     } catch (e) {
       return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
     }
   }
+
+  // Execution needs the server-side switch as well as the explicit request.
+  // Refused before the run lock, so nothing is claimed, written or called.
+  if (!generationEnabled()) return json({ ...GENERATION_DISABLED_BODY, dry_run: false, items: [], counts: {} }, 403);
 
   const runId = await startRun(supabase, "orchestrate-content", 30);
   if (!runId) return lockedResponse("orchestrate-content", corsHeaders);

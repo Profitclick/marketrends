@@ -3,6 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireAdmin, unauthorized } from "../_shared/admin-auth.ts";
 import { contractBody, HTTP_STATUS_FOR_OUTCOME, parseOpportunityRef } from "../_shared/opportunity-contract.ts";
+import { generationEnabled, GENERATED_PAGE_PUBLISHED, GENERATION_DISABLED_BODY } from "../_shared/generation-gate.ts";
 import { evergreenGuard, logGuard, type GuardResult, type TitleEntry } from "../_shared/evergreen-guard.ts";
 import { DbClient, errMsg } from "../_shared/db.ts";
 
@@ -81,13 +82,18 @@ Deno.serve(async (req) => {
     const limit = Math.min(Number(body.limit) || 3, 10);
 
     const dryRun = body.dry_run === true;
+    // Server-side switch: without it no guard log, AI call or page write happens.
+    const generationOn = generationEnabled();
+    if (!dryRun && !generationOn) {
+      return new Response(JSON.stringify(GENERATION_DISABLED_BODY), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const allowUpdate = body.allow_update === true;
     const cache: { titles?: TitleEntry[] } = {};
     const verdicts: (GuardResult & { slug: string })[] = [];
     const pending: SeedGuide[] = [];
     for (const g of SEED_GUIDES.map(g => ({ ...g, slug: slugify(g.title) }))) {
       const input = { type: "guide" as const, slug: g.slug, title: g.title, text: `${g.title}. Kategori: ${g.category}.`, topics: [g.category] };
-      const r = await evergreenGuard(supabase, key, input, { allowUpdate, cache });
+      const r = await evergreenGuard(supabase, key, input, { allowUpdate, cache, noAI: !generationOn });
       verdicts.push({ slug: g.slug, ...r });
       if (!dryRun && r.decision !== "CREATE_NEW" && !(r.decision === "UPDATE_EXISTING" && allowUpdate)) await logGuard(supabase, input, r, "blocked-pre-generation");
       if (r.decision === "CREATE_NEW" || (r.decision === "UPDATE_EXISTING" && allowUpdate && r.match?.ref === g.slug)) pending.push(g);
@@ -118,6 +124,7 @@ Returner JSON:
           steps_json: out.steps || [], faq_json: out.faq || [], resources_json: out.resources || [],
           estimated_read_time: out.estimated_read_time || 7,
           meta_title: out.meta_title, meta_description: out.meta_description,
+          published: GENERATED_PAGE_PUBLISHED,
         }, { onConflict: "slug" });
         // A page only counts as generated once the database confirmed the write.
         if (writeError) throw new Error(`write guides: ${writeError.message}`);

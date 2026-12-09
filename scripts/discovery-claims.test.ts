@@ -86,11 +86,26 @@ describe("discovery headings match their data source", () => {
   test("the trending page describes itself without readership or real-time claims", () => {
     const descriptions = [read("routes/trending.tsx"), read("pages/Trending.tsx"),
       fs.readFileSync(path.join(SRC, "..", "scripts", "prerender.mjs"), "utf8")];
-    const expected = "Oversikt over ferske saker, temaer i vekst og mest omtalte aktører innen finans, krypto, AI og teknologi i Norge.";
+    const expected = "Oversikt over de nyeste sakene og de mest omtalte temaene og aktørene i Marketrends sin dekning av finans, krypto, AI og teknologi.";
     for (const d of descriptions) {
       expect(d).toContain(expected);
-      expect(d).not.toContain("Sanntidsoversikt");
+      // No real-time, growth or market-moving claim: the page ranks our own coverage.
+      expect(d).not.toMatch(/Sanntidsoversikt|Trending nå|Stiger raskt|Raskest voksende|temaer i vekst|beveger markedet|akkurat nå|Markedspuls/);
     }
+    const page = read("pages/Trending.tsx");
+    expect(page).toContain("ikke på lesertall eller søkedata");
+    expect(page).toContain("(t.momentum_score ?? 0) > 0");
+    expect(page).toContain("(t.articles_last_7d ?? 0) > 0");
+  });
+
+  test("intent scores are labelled as internal signals, not measured search demand", () => {
+    const panel = read("components/SearchIntentPanel.tsx");
+    expect(panel).toContain("Interne signaler fra eget arkiv, ikke målt søkeetterspørsel");
+    expect(panel).not.toMatch(/>Etterspørsel:/);
+  });
+
+  test("the opportunity panel reports a server-side generation stop instead of a generic error", () => {
+    expect(read("components/OpportunityCenter.tsx")).toContain("generation_disabled");
   });
 
   test("removed sections have no remaining references", () => {

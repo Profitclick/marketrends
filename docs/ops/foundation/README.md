@@ -43,3 +43,10 @@ published or migrated, and no AI Gateway call was made. PIPELINE-02.2 remains NO
   then: only the two platform-generated files under `src/integrations/supabase/`. No merge was run.
 - Its two SQL files sit in `supabase/migrations/`, outside the Drizzle journal, which now has 16
   entries on main (through `0015_restrict_authors_read_to_admins`) against 15 on the branch.
+
+## Release readiness (9 Dec 2026)
+
+- **Server-side generation switch.** `_shared/generation-gate.ts`: `orchestrate-content` and the three generators run a real (non-dry) request only when the function environment has `EVERGREEN_GENERATION_ENABLED` set to exactly `true`. The secret is not set, so generation is off. A refused request returns HTTP 403 with `generation_disabled: true` before any run lock, claim, guard log, AI call or write. Dry run stays available; while the switch is off the generators' dry run uses the deterministic duplicate layers only (no AI request), so a semantic verdict reads REVIEW_REQUIRED.
+- **No automatic publication.** The three tables default `published` to true. Every generator upsert now writes `published: false` explicitly; a regenerated page (`allow_update`) also returns to draft. Publishing is a separate editorial action. No migration was made.
+- **Deploy order.** 1) deploy the six functions (`compute-opportunities`, `compute-search-intents`, `orchestrate-content`, `generate-knowledge-pages`, `generate-guides`, `generate-comparisons`); 2) confirm an unauthenticated call returns 401 and leave the switch unset; 3) Publish the frontend. Never Publish first: the old orchestrator ignores `dry_run`.
+- **Rollback.** Functions: restore the six folders and `_shared` from `ae26239` (`git restore --source=ae26239 -- supabase/functions/<name>`) and deploy them again; frontend: restore `ae26239` and Publish. If only the frontend is rolled back, the new functions stay safe (dry run by default, switch off).

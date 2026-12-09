@@ -3,6 +3,7 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireAdmin, unauthorized } from "../_shared/admin-auth.ts";
+import { generationEnabled, GENERATED_PAGE_PUBLISHED, GENERATION_DISABLED_BODY } from "../_shared/generation-gate.ts";
 import { evergreenGuard, logGuard, type GuardResult, type TitleEntry } from "../_shared/evergreen-guard.ts";
 import { DbClient, errMsg } from "../_shared/db.ts";
 import { contractBody, HTTP_STATUS_FOR_OUTCOME, parseOpportunityRef, type GeneratorOutcome, type OpportunityRef } from "../_shared/opportunity-contract.ts";
@@ -97,6 +98,12 @@ Deno.serve(async (req) => {
     const done = new Set(((existingData || []) as { topic_id: string | null }[]).map((e) => e.topic_id));
 
     const dryRun = body.dry_run === true;
+    // Server-side switch: without it no guard log, AI call or page write happens.
+    const generationOn = generationEnabled();
+    if (!dryRun && !generationOn) {
+      if (opp) return reply("unsupported", { reason: GENERATION_DISABLED_BODY.error, generation_disabled: true });
+      return new Response(JSON.stringify(GENERATION_DISABLED_BODY), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const allowUpdate = body.allow_update === true;
     const cache: { titles?: TitleEntry[] } = {};
     const verdicts: (GuardResult & { slug: string })[] = [];
@@ -105,7 +112,7 @@ Deno.serve(async (req) => {
     for (const t of scan) {
       const slug = `hva-er-${slugify(t.name)}`;
       const input = { type: "knowledge" as const, slug, title: `Hva er ${t.name}?`, text: `${t.name}. ${t.description || ""}`, topics: [t.slug] };
-      const r = await evergreenGuard(supabase, key, input, { allowUpdate, cache });
+      const r = await evergreenGuard(supabase, key, input, { allowUpdate, cache, noAI: !generationOn });
       verdicts.push({ slug, ...r });
       if (!dryRun && r.decision !== "CREATE_NEW" && !(r.decision === "UPDATE_EXISTING" && allowUpdate)) await logGuard(supabase, input, r, "blocked-pre-generation");
       if (r.decision === "CREATE_NEW" || (r.decision === "UPDATE_EXISTING" && allowUpdate && r.match?.ref === slug)) pending.push(t);
@@ -153,6 +160,7 @@ Returner JSON med feltene:
           faq_json: out.faq || [], key_takeaways_json: out.key_takeaways || [],
           schema_json: schema, meta_title: out.meta_title, meta_description: out.meta_description,
           canonical_url: `https://marketrends.no/knowledge/${slug}`,
+          published: GENERATED_PAGE_PUBLISHED,
         }, { onConflict: "slug" });
         // A page only counts as generated once the database confirmed the write.
         if (writeError) throw new Error(`write knowledge_pages: ${writeError.message}`);

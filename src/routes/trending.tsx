@@ -5,9 +5,9 @@ import { toTanStackHead } from "@/lib/routeHead";
 export const Route = createFileRoute("/trending")({
   head: () =>
     toTanStackHead({
-      title: "Trending nå – Hva beveger markedet i dag?",
+      title: "Mest omtalt – temaer og aktører i dekningen vår",
       description:
-        "Oversikt over ferske saker, temaer i vekst og mest omtalte aktører innen finans, krypto, AI og teknologi i Norge.",
+        "Oversikt over de nyeste sakene og de mest omtalte temaene og aktørene i Marketrends sin dekning av finans, krypto, AI og teknologi.",
       canonicalUrl: "https://marketrends.no/trending",
       ogType: "website",
     }),

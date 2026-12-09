@@ -145,9 +145,10 @@ export const SearchIntentPanel = () => {
               <span key={k} className={`px-2 py-0.5 rounded ${STATUS_COLOR[k] || "bg-muted"}`}>{k}: {v}</span>
             ))}
           </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+          <p className="mt-2 text-[11px] text-muted-foreground">Interne signaler fra eget arkiv, ikke målt søkeetterspørsel.</p>
+          <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
             <span>Kvalitet: <b className="text-foreground">{metrics.avg_quality ?? 0}</b></span>
-            <span>Etterspørsel: <b className="text-foreground">{metrics.avg_demand ?? 0}</b></span>
+            <span title="Internt signal beregnet fra eget arkiv, ikke målt søkevolum">Internt etterspørselssignal: <b className="text-foreground">{metrics.avg_demand ?? 0}</b></span>
             <span>Kommersiell: <b className="text-foreground">{metrics.avg_commercial ?? 0}</b></span>
             <span>Prioritet: <b className="text-foreground">{metrics.avg_priority ?? 0}</b></span>
             <span>Klynger: <b className="text-foreground">{metrics.clusters_covered ?? 0}</b></span>
@@ -291,7 +292,7 @@ export const SearchIntentPanel = () => {
                     <th className="py-2 pr-3">Keyword</th>
                     <th className="py-2 pr-3">Klynge</th>
                     <th className="py-2 pr-3">Intent</th>
-                    <th className="py-2 pr-3">D</th>
+                    <th className="py-2 pr-3" title="Internt etterspørselssignal, ikke målt søkevolum">D (internt)</th>
                     <th className="py-2 pr-3">C</th>
                     <th className="py-2 pr-3">Cov</th>
                     <th className="py-2 pr-3">Q</th>

@@ -73,7 +73,7 @@ export async function prerender(outDir, base, key, io = fs) {
   const STATIC = [
     ["/academy", "Markettrends Academy – Lær finans, AI og entreprenørskap", "Lær finans, AI og entreprenørskap", "Academy", "Norsk læringshub for finans, AI, SaaS, krypto og entreprenørskap. Strukturerte guider og kunnskapssider basert på dagsaktuelle nyheter."],
     ["/tools", "Verktøy – Kalkulatorer for finans, SaaS og startup", "Kalkulatorer og verktøy", "Verktøy", "Praktiske norske kalkulatorer for investering, SaaS-verdsettelse, runway, burn rate, AI ROI og mer. Bygget for grunnleggere og investorer."],
-    ["/trending", "Trending nå – Hva beveger markedet i dag?", "Trending nå", "Trending", "Oversikt over ferske saker, temaer i vekst og mest omtalte aktører innen finans, krypto, AI og teknologi i Norge."],
+    ["/trending", "Mest omtalt – temaer og aktører i dekningen vår", "Mest omtalt", "Mest omtalt", "Oversikt over de nyeste sakene og de mest omtalte temaene og aktørene i Marketrends sin dekning av finans, krypto, AI og teknologi."],
     ["/newsletter", "Newsletter Center – temabaserte nyhetsbrev | Marketrends", "Nyhetsbrev", "Nyhetsbrev", "Meld deg på Marketrends sine temabaserte nyhetsbrev innen AI, krypto, fintech, startup, investering og trading."],
   ];
   for (const [p, title, h1, crumbName, description] of STATIC) write(listPage({ path: p, title, h1, crumbName, description, items: latest.slice(0, 10) }));

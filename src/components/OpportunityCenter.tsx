@@ -100,7 +100,13 @@ export const OpportunityCenter = () => {
     const { data, error } = await supabase.functions.invoke("orchestrate-content", { body: { dry_run: !execute } });
     setOrchestrating(false);
     const result = data as { ok?: boolean; error?: string; items?: { state?: string }[]; counts?: Record<string, number> } | null;
-    if (error || !result) return toast.error(error?.message ?? "Orkestreringen feilet");
+    if (error || !result) {
+      // The server refuses execution while generation is switched off there.
+      const context = (error as { context?: { json?: () => Promise<unknown> } } | null)?.context;
+      const detail = (context?.json ? await context.json().catch(() => null) : null) as { generation_disabled?: boolean } | null;
+      if (detail?.generation_disabled) return toast.warning("AI-generering er slått av på serveren. Ingenting er endret.");
+      return toast.error(error?.message ?? "Orkestreringen feilet");
+    }
     if (result.error) return toast.error(result.error);
     const items = result.items ?? [];
     if (!execute) {
