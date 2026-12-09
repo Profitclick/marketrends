@@ -1,21 +1,331 @@
 {
- "measured_at": "2026-12-09T22:32:08.519Z",
- "feed_items": 861,
- "registered_unique_items": 858,
- "qualified": 5,
- "rejection_reasons": {
-  "outside_editorial_areas": 505,
-  "uncorroborated_secondary_source": 559,
-  "routine_item_without_corroboration": 83,
-  "no_documented_norwegian_relevance": 198,
-  "stale": 466,
-  "below_score": 825,
-  "not_material": 704,
-  "published_in_future": 27,
-  "invalid_publication_time": 4,
-  "already_processed": 5
+ "measured_at": "2026-12-09T23:20:13.111Z",
+ "snapshot": "candidate-items.json",
+ "feeds": {
+  "the-verge": {
+   "status": 200,
+   "items": 10
+  },
+  "techcrunch": {
+   "status": 200,
+   "items": 20
+  },
+  "wired": {
+   "status": 200,
+   "items": 50
+  },
+  "decrypt": {
+   "status": 200,
+   "items": 37
+  },
+  "the-block": {
+   "status": 200,
+   "items": 20
+  },
+  "cointelegraph": {
+   "status": 200,
+   "items": 30
+  },
+  "fed-press": {
+   "status": 200,
+   "items": 20
+  },
+  "kode24": {
+   "status": 200,
+   "items": 103
+  },
+  "regjeringen-all": {
+   "status": 200,
+   "items": 99
+  },
+  "ecb-press": {
+   "status": 200,
+   "items": 15
+  },
+  "openai-news": {
+   "status": 200,
+   "items": 200
+  },
+  "microsoft-news": {
+   "status": 200,
+   "items": 10
+  },
+  "tech-eu": {
+   "status": 200,
+   "items": 20
+  },
+  "boe-news": {
+   "status": 200,
+   "items": 50
+  },
+  "ars-technica": {
+   "status": 200,
+   "items": 20
+  },
+  "digi": {
+   "status": 200,
+   "items": 172
+  },
+  "ft-international": {
+   "status": 200,
+   "items": 10
+  },
+  "coindesk": {
+   "status": 429,
+   "items": 0
+  },
+  "tu": {
+   "status": 200,
+   "items": 190
+  },
+  "sec-press": {
+   "status": 200,
+   "items": 25
+  },
+  "nvidia-newsroom": {
+   "status": 200,
+   "items": 20
+  },
+  "google-blog": {
+   "status": 200,
+   "items": 20
+  },
+  "ssb-news": {
+   "status": 200,
+   "items": 28
+  },
+  "cnbc": {
+   "status": 200,
+   "items": 30
+  },
+  "e24": {
+   "status": 200,
+   "items": 39
+  },
+  "norges-bank-speeches": {
+   "status": 200,
+   "items": 5
+  },
+  "sifted": {
+   "status": 200,
+   "items": 24
+  },
+  "norges-bank-press": {
+   "status": 200,
+   "items": 5
+  },
+  "marketwatch": {
+   "status": 200,
+   "items": 10
+  },
+  "finanstilsynet-news": {
+   "status": 200,
+   "items": 20
+  },
+  "bloomberg-markets": {
+   "status": 200,
+   "items": 20
+  }
+ },
+ "baseline_feeds": {
+  "feed_items": 861,
+  "registered_unique_items": 858,
+  "qualified": 7,
+  "qualified_for_news_pilot": 4,
+  "qualified_by_relevance": {
+   "indirect": 3,
+   "direct": 4
+  },
+  "qualified_by_route": {
+   "news": 7
+  },
+  "qualified_by_source_kind": {
+   "primary": 7
+  },
+  "rejection_reasons": {
+   "uncorroborated_secondary_source": 553,
+   "outside_editorial_areas": 432,
+   "routine_item_without_corroboration": 95,
+   "stale": 466,
+   "not_material": 682,
+   "below_score": 805,
+   "no_documented_norwegian_relevance": 102,
+   "same_event_as_stronger_source": 1,
+   "published_in_future": 25,
+   "invalid_publication_time": 4,
+   "already_processed": 5
+  }
+ },
+ "with_international_feeds": {
+  "feed_items": 1322,
+  "registered_unique_items": 1296,
+  "qualified": 11,
+  "qualified_for_news_pilot": 4,
+  "qualified_by_relevance": {
+   "indirect": 7,
+   "direct": 4
+  },
+  "qualified_by_route": {
+   "news": 11
+  },
+  "qualified_by_source_kind": {
+   "secondary": 4,
+   "primary": 7
+  },
+  "rejection_reasons": {
+   "uncorroborated_secondary_source": 688,
+   "same_event_as_stronger_source": 8,
+   "outside_editorial_areas": 522,
+   "routine_item_without_corroboration": 135,
+   "no_documented_norwegian_relevance": 259,
+   "stale": 721,
+   "not_material": 1036,
+   "below_score": 1225,
+   "published_in_future": 25,
+   "invalid_publication_time": 4,
+   "already_processed": 5
+  }
  },
  "candidates": [
+  {
+   "sourceKey": "bloomberg.com/news/videos/2026-12-09/fed-raises-interest-rates-signals-more-hikes-on-the-way-video",
+   "eventKey": "fed hikes interest more raises rates signals way",
+   "title": "Fed Raises Interest Rates, Signals More Hikes on the Way",
+   "link": "https://www.bloomberg.com/news/videos/2026-12-09/fed-raises-interest-rates-signals-more-hikes-on-the-way-video",
+   "source": "bloomberg",
+   "publishedAt": "2026-12-09T22:30:22.000Z",
+   "ageHours": 0.83,
+   "route": "news",
+   "evidence": "needs_primary_source",
+   "signals": {
+    "freshness": 1,
+    "materiality": 1,
+    "norwegianRelevance": 0.8,
+    "relevanceKind": "indirect",
+    "relevanceBasis": [
+     "global_monetary_policy",
+     "existing_coverage"
+    ],
+    "authority": 0.7,
+    "corroboration": 2,
+    "topicalRelevance": 1,
+    "graphMatches": [
+     "Federal Reserve"
+    ],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
+   },
+   "reasons": [],
+   "score": 0.9,
+   "qualified": true,
+   "auto_publish_source": false,
+   "source_page_status": null,
+   "evidence_chars": null,
+   "enough_evidence": null
+  },
+  {
+   "sourceKey": "federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+   "eventKey": "federal fomc issues reserve statement",
+   "title": "Federal Reserve issues FOMC statement",
+   "link": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+   "source": "federal-reserve",
+   "publishedAt": "2026-12-09T19:00:00.000Z",
+   "ageHours": 4.34,
+   "route": "news",
+   "evidence": "primary_source",
+   "signals": {
+    "freshness": 1,
+    "materiality": 1,
+    "norwegianRelevance": 0.8,
+    "relevanceKind": "indirect",
+    "relevanceBasis": [
+     "global_monetary_policy"
+    ],
+    "authority": 0.95,
+    "corroboration": 0,
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
+   },
+   "reasons": [],
+   "score": 0.9,
+   "qualified": true,
+   "auto_publish_source": true,
+   "source_page_status": 200,
+   "evidence_chars": 2024,
+   "enough_evidence": true
+  },
+  {
+   "sourceKey": "federalreserve.gov/newsevents/pressreleases/monetary20261209b.htm",
+   "eventKey": "board committee december economic federal fomc market meeting open projections release reserve",
+   "title": "Federal Reserve Board and Federal Open Market Committee release economic projections from the December 8-9 FOMC meeting",
+   "link": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209b.htm",
+   "source": "federal-reserve",
+   "publishedAt": "2026-12-09T19:00:00.000Z",
+   "ageHours": 4.34,
+   "route": "news",
+   "evidence": "primary_source",
+   "signals": {
+    "freshness": 1,
+    "materiality": 1,
+    "norwegianRelevance": 0.8,
+    "relevanceKind": "indirect",
+    "relevanceBasis": [
+     "global_monetary_policy"
+    ],
+    "authority": 0.95,
+    "corroboration": 0,
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
+   },
+   "reasons": [],
+   "score": 0.9,
+   "qualified": true,
+   "auto_publish_source": true,
+   "source_page_status": 200,
+   "evidence_chars": 1418,
+   "enough_evidence": true
+  },
+  {
+   "sourceKey": "ft.com/content/15c39cff-b87a-4f08-8e9f-67baf2901f96?syn-25a6b1a6=1",
+   "eventKey": "defies fed hawkish interest projections rate rise trump",
+   "title": "Fed defies Trump with interest rate rise and ‘hawkish’ projections",
+   "link": "https://www.ft.com/content/15c39cff-b87a-4f08-8e9f-67baf2901f96?syn-25a6b1a6=1",
+   "source": "financial-times",
+   "publishedAt": "2026-12-09T21:48:49.000Z",
+   "ageHours": 1.52,
+   "route": "news",
+   "evidence": "needs_primary_source",
+   "signals": {
+    "freshness": 1,
+    "materiality": 1,
+    "norwegianRelevance": 0.8,
+    "relevanceKind": "indirect",
+    "relevanceBasis": [
+     "global_monetary_policy"
+    ],
+    "authority": 0.7,
+    "corroboration": 1,
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
+   },
+   "reasons": [],
+   "score": 0.875,
+   "qualified": true,
+   "auto_publish_source": false,
+   "source_page_status": null,
+   "evidence_chars": null,
+   "enough_evidence": null
+  },
   {
    "sourceKey": "ssb.no/nasjonalregnskap-og-konjunkturer/nasjonalregnskap/statistikk/nasjonalregnskap-inntekts-og-kapitalregnskapet/artikler/hoye-olje-og-gasspriser-trakk-opp-bni",
    "eventKey": "bni gasspriser høye olje opp trakk",
@@ -23,15 +333,24 @@
    "link": "https://www.ssb.no/nasjonalregnskap-og-konjunkturer/nasjonalregnskap/statistikk/nasjonalregnskap-inntekts-og-kapitalregnskapet/artikler/hoye-olje-og-gasspriser-trakk-opp-bni",
    "source": "ssb",
    "publishedAt": "2026-12-09T07:00:00.000Z",
-   "ageHours": 15.54,
+   "ageHours": 16.34,
+   "route": "news",
+   "evidence": "primary_source",
    "signals": {
     "freshness": 0.7,
     "materiality": 1,
     "norwegianRelevance": 1,
+    "relevanceKind": "direct",
+    "relevanceBasis": [
+     "norwegian_source"
+    ],
     "authority": 1,
     "corroboration": 0,
-    "topicalAuthority": 1,
-    "demand": "unknown"
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
    },
    "reasons": [],
    "score": 0.875,
@@ -42,29 +361,75 @@
    "enough_evidence": true
   },
   {
+   "sourceKey": "marketwatch.com/story/why-stocks-staged-a-late-comeback-even-after-the-fed-warned-of-more-rate-hikes-b440006d?mod=mw_rss_topstories",
+   "eventKey": "comeback even fed hikes late more rate staged stocks warned why",
+   "title": "Why stocks staged a late comeback, even after the Fed warned of more rate hikes",
+   "link": "https://www.marketwatch.com/story/why-stocks-staged-a-late-comeback-even-after-the-fed-warned-of-more-rate-hikes-b440006d?mod=mw_rss_topstories",
+   "source": "marketwatch",
+   "publishedAt": "2026-12-09T22:10:00.000Z",
+   "ageHours": 1.17,
+   "route": "news",
+   "evidence": "needs_primary_source",
+   "signals": {
+    "freshness": 1,
+    "materiality": 1,
+    "norwegianRelevance": 0.8,
+    "relevanceKind": "indirect",
+    "relevanceBasis": [
+     "global_monetary_policy",
+     "existing_coverage"
+    ],
+    "authority": 0.6,
+    "corroboration": 1,
+    "topicalRelevance": 1,
+    "graphMatches": [
+     "Federal Reserve"
+    ],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
+   },
+   "reasons": [],
+   "score": 0.855,
+   "qualified": true,
+   "auto_publish_source": false,
+   "source_page_status": null,
+   "evidence_chars": null,
+   "enough_evidence": null
+  },
+  {
    "sourceKey": "regjeringen.no/no/aktuelt/eksportkontroll-oppdatering-i-varelistene/id3196250",
    "eventKey": "eksportkontroll oppdatering varelistene",
    "title": "Eksportkontroll – oppdatering i varelistene",
    "link": "https://www.regjeringen.no/no/aktuelt/eksportkontroll-oppdatering-i-varelistene/id3196250/?utm_source=regjeringen.no&amp;utm_medium=rss",
    "source": "regjeringen",
    "publishedAt": "2026-12-08T10:18:40.000Z",
-   "ageHours": 36.22,
+   "ageHours": 37.03,
+   "route": "news",
+   "evidence": "primary_source",
    "signals": {
     "freshness": 0.3,
     "materiality": 1,
     "norwegianRelevance": 1,
+    "relevanceKind": "direct",
+    "relevanceBasis": [
+     "norwegian_source"
+    ],
     "authority": 1,
     "corroboration": 0,
-    "topicalAuthority": 1,
-    "demand": "unknown"
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
    },
    "reasons": [],
    "score": 0.775,
    "qualified": true,
    "auto_publish_source": false,
-   "source_page_status": 403,
-   "evidence_chars": 0,
-   "enough_evidence": false
+   "source_page_status": null,
+   "evidence_chars": null,
+   "enough_evidence": null
   },
   {
    "sourceKey": "regjeringen.no/no/aktuelt/innlegg-i-stortingets-debatt-om-statsbudsjettet/id3196002",
@@ -73,23 +438,32 @@
    "link": "https://www.regjeringen.no/no/aktuelt/innlegg-i-stortingets-debatt-om-statsbudsjettet/id3196002/?utm_source=regjeringen.no&amp;utm_medium=rss",
    "source": "regjeringen",
    "publishedAt": "2026-12-07T12:42:03.000Z",
-   "ageHours": 57.83,
+   "ageHours": 58.64,
+   "route": "news",
+   "evidence": "primary_source",
    "signals": {
     "freshness": 0.3,
     "materiality": 1,
     "norwegianRelevance": 1,
+    "relevanceKind": "direct",
+    "relevanceBasis": [
+     "norwegian_source"
+    ],
     "authority": 1,
     "corroboration": 0,
-    "topicalAuthority": 1,
-    "demand": "unknown"
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
    },
    "reasons": [],
    "score": 0.775,
    "qualified": true,
    "auto_publish_source": false,
-   "source_page_status": 403,
-   "evidence_chars": 0,
-   "enough_evidence": false
+   "source_page_status": null,
+   "evidence_chars": null,
+   "enough_evidence": null
   },
   {
    "sourceKey": "regjeringen.no/no/aktuelt/regjeringen-tar-grep-for-mer-ombygging-og-klimavennlig-bygging/id3196244",
@@ -98,48 +472,104 @@
    "link": "https://www.regjeringen.no/no/aktuelt/regjeringen-tar-grep-for-mer-ombygging-og-klimavennlig-bygging/id3196244/?utm_source=regjeringen.no&amp;utm_medium=rss",
    "source": "regjeringen",
    "publishedAt": "2026-12-08T12:00:00.000Z",
-   "ageHours": 34.54,
+   "ageHours": 35.34,
+   "route": "news",
+   "evidence": "primary_source",
    "signals": {
     "freshness": 0.3,
     "materiality": 1,
     "norwegianRelevance": 1,
+    "relevanceKind": "direct",
+    "relevanceBasis": [
+     "norwegian_source"
+    ],
     "authority": 1,
     "corroboration": 0,
-    "topicalAuthority": 1,
-    "demand": "unknown"
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
    },
    "reasons": [],
    "score": 0.775,
    "qualified": true,
    "auto_publish_source": false,
-   "source_page_status": 403,
-   "evidence_chars": 0,
-   "enough_evidence": false
+   "source_page_status": null,
+   "evidence_chars": null,
+   "enough_evidence": null
   },
   {
-   "sourceKey": "regjeringen.no/no/dokument/dep/hod/tildelingsbrev_hod/id748567",
-   "eventKey": "helse omsorgsdepartementet oppdragsbrev tildelings",
-   "title": "Tildelings- og oppdragsbrev fra Helse- og omsorgsdepartementet",
-   "link": "https://www.regjeringen.no/no/dokument/dep/hod/tildelingsbrev_hod/id748567/?utm_source=regjeringen.no&amp;utm_medium=rss",
-   "source": "regjeringen",
-   "publishedAt": "2026-12-08T11:12:53.000Z",
-   "ageHours": 35.32,
+   "sourceKey": "sec.gov/newsroom/press-releases/2026-126-sec-proposes-amendments-broker-dealer-financial-responsibility-requirements-crypto-assets",
+   "eventKey": "amendments assets broker crypto dealer financial proposes requirements responsibility sec",
+   "title": "SEC Proposes Amendments to Broker-Dealer Financial Responsibility Requirements for Crypto Assets",
+   "link": "https://www.sec.gov/newsroom/press-releases/2026-126-sec-proposes-amendments-broker-dealer-financial-responsibility-requirements-crypto-assets",
+   "source": "sec",
+   "publishedAt": "2026-12-08T14:06:33.000Z",
+   "ageHours": 33.23,
+   "route": "news",
+   "evidence": "primary_source",
    "signals": {
     "freshness": 0.3,
     "materiality": 1,
-    "norwegianRelevance": 1,
-    "authority": 1,
-    "corroboration": 0,
-    "topicalAuthority": 1,
-    "demand": "unknown"
+    "norwegianRelevance": 0.8,
+    "relevanceKind": "indirect",
+    "relevanceBasis": [
+     "crypto_market"
+    ],
+    "authority": 0.95,
+    "corroboration": 1,
+    "topicalRelevance": 1,
+    "graphMatches": [],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
    },
    "reasons": [],
-   "score": 0.775,
+   "score": 0.75,
+   "qualified": true,
+   "auto_publish_source": true,
+   "source_page_status": 200,
+   "evidence_chars": 2834,
+   "enough_evidence": true
+  },
+  {
+   "sourceKey": "techcrunch.com/2026/12/09/ai-search-startup-exa-raises-500m-at-7b-valuation-a-3x-bump-in-7-months",
+   "eventKey": "500m bump exa months raises search startup valuation",
+   "title": "AI search startup Exa raises $500M at $7B valuation, a 3x bump in 7 months",
+   "link": "https://techcrunch.com/2026/12/09/ai-search-startup-exa-raises-500m-at-7b-valuation-a-3x-bump-in-7-months/",
+   "source": "techcrunch",
+   "publishedAt": "2026-12-09T19:11:23.000Z",
+   "ageHours": 4.15,
+   "route": "news",
+   "evidence": "needs_primary_source",
+   "signals": {
+    "freshness": 1,
+    "materiality": 0.5,
+    "norwegianRelevance": 0.8,
+    "relevanceKind": "indirect",
+    "relevanceBasis": [
+     "oil_fund_holding",
+     "existing_coverage"
+    ],
+    "authority": 0.6,
+    "corroboration": 1,
+    "topicalRelevance": 1,
+    "graphMatches": [
+     "Google",
+     "Startup"
+    ],
+    "gscVisibility": "unknown",
+    "marketDemand": "unknown",
+    "external": []
+   },
+   "reasons": [],
+   "score": 0.73,
    "qualified": true,
    "auto_publish_source": false,
-   "source_page_status": 403,
-   "evidence_chars": 0,
-   "enough_evidence": false
+   "source_page_status": null,
+   "evidence_chars": null,
+   "enough_evidence": null
   }
  ]
 }

@@ -1,7 +1,8 @@
 // V1 editorial publishing gate for automatically generated news. It runs after
 // the existing publish-eligibility limits and can only make the outcome
-// stricter. The model's own quality score never authorises publication.
-import type { SourceEntry } from "./source-registry.ts";
+// stricter. The model's own quality score never authorises publication, and a
+// number that also appears in the source is not treated as a verified fact.
+import { inDocumentedScope, type SourceEntry } from "./source-registry.ts";
 
 export type GateDecision = "PUBLISH" | "REVIEW_REQUIRED" | "REJECT";
 
@@ -28,41 +29,276 @@ export type GateInput = {
   now: number;
 };
 
-export type GateResult = { decision: GateDecision; reject: string[]; review: string[] };
+/**
+ * What the gate actually established. A matching number is never called verification on its
+ * own: a figure counts as verified source evidence only when its unit, size, period, direction
+ * and subject all agree with one passage of the source text.
+ */
+export type GateAssessment = {
+  verifiedSourceEvidence: string[];   // figure claims matched against the source on all five points
+  structuralValidation: string[];     // failed format, limit, source and duplicate checks
+  unverifiedClaims: string[];         // factual claims the source text does not support
+  editorialJudgement: string[];       // points only an editor can settle
+  // Statements without a figure, a year or a sensitive term are not checked by any rule here.
+  notMachineVerified: "non_numeric_claims";
+};
+export type GateResult = { decision: GateDecision; reject: string[]; review: string[]; assessment: GateAssessment };
+
+type Lang = "no" | "en";
+type Unit = "percent" | "pp" | "NOK" | "USD" | "EUR" | "GBP" | "count";
+export type Figure = { value: number; unit: Unit; scaled: boolean; sentence: number; label: string };
 
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+const word = (alternatives: string, flags = "iu") => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, flags);
+const plain = (text: string) => text.replace(/[#*_>`]+/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 
-/** Figures with a unit or a decimal: "2,8 prosent", "4.5%", "$12 billion", "3,2 mrd." */
-export function claimedFigures(text: string): string[] {
-  const found = text.match(/\d+(?:[ .,\u00a0]\d+)*(?=\s?(?:%|prosent|prosentpoeng|mrd|milliard|mill|million|billion|kroner|kr\b|nok\b|usd\b|dollar|euro|eur\b|basispunkt))/gi) ?? [];
-  return [...new Set(found.map(normaliseFigure))].filter((f) => f !== "");
+export function sentences(text: string): string[] {
+  return plain(text).split(/\n+|(?<=[.!?:])\s+(?=[\p{Lu}"«(])/u).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
-function normaliseFigure(raw: string): string {
-  // "1 250,5" / "1,250.5" / "2,8" → canonical digits with "." as the decimal sign.
-  const compact = raw.replace(/[\s\u00a0]/g, "");
-  const lastSep = Math.max(compact.lastIndexOf(","), compact.lastIndexOf("."));
-  if (lastSep === -1) return compact;
-  const decimals = compact.length - lastSep - 1;
-  const whole = compact.slice(0, lastSep).replace(/[.,]/g, "");
-  const tail = compact.slice(lastSep + 1);
-  return decimals === 3 ? `${whole}${tail}` : `${whole}.${tail}`.replace(/\.?0+$/, "");
+/** "1 250,5" and "1.250,5" in Norwegian, "1,250.5" in English; a lone "4.5" in Norwegian text reads as 4,5. */
+function toNumber(raw: string, lang: Lang): number {
+  let s = raw.replace(/[\s\u00a0\u202f]/g, "");
+  const dec = lang === "no" ? "," : ".";
+  const thou = lang === "no" ? "." : ",";
+  const parts = s.split(thou);
+  if (parts.length > 1) {
+    const groups = parts.slice(1).map((part, i) => (i === parts.length - 2 ? part.split(dec)[0] : part));
+    if (groups.every((group) => /^\d{3}$/.test(group ?? ""))) s = parts.join("");
+    else if (parts.length === 2 && !s.includes(dec)) s = parts.join(dec);
+    else return NaN;
+  }
+  return s.split(dec).length > 2 ? NaN : Number(s.replace(dec, "."));
 }
 
-function evidenceFigures(evidence: string): Set<string> {
-  const all = evidence.match(/\d+(?:[ .,\u00a0]\d+)*/g) ?? [];
-  return new Set(all.map(normaliseFigure));
+const MONTHS: readonly [string, RegExp][] = [
+  ["m1", /^jan/], ["m2", /^feb/], ["m3", /^mar(?:s|ch)?$/], ["m4", /^apr/], ["m5", /^ma[iy]$/], ["m6", /^jun/],
+  ["m7", /^jul/], ["m8", /^aug/], ["m9", /^sep/], ["m10", /^o[ck]t/], ["m11", /^nov/], ["m12", /^de[sc]/],
+];
+const MONTH_WORD = word("januar\\p{L}*|februar\\p{L}*|mars|march|april|mai|may|jun[ie]|jul[iy]|august|september|oktober|october|november|desember|december");
+const QUARTER = /(?<![\p{L}\p{N}])(?:q([1-4])|([1-4])\.\s?kvartal|(første|andre|tredje|fjerde|first|second|third|fourth) (?:kvartal|quarter))/giu;
+const QUARTER_NAME: Record<string, string> = { første: "1", first: "1", andre: "2", second: "2", tredje: "3", third: "3", fjerde: "4", fourth: "4" };
+
+/** Years, months and quarters a passage names. */
+function periods(text: string): Set<string> {
+  const found = new Set<string>(text.match(/(?<![\d.,])(?:19|20)\d{2}(?![\d%])/g) ?? []);
+  for (const token of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
+    if (!MONTH_WORD.test(token)) continue;
+    const month = MONTHS.find(([, pattern]) => pattern.test(token));
+    if (month) found.add(month[0]);
+  }
+  for (const m of text.matchAll(QUARTER)) found.add(`q${m[1] ?? m[2] ?? QUARTER_NAME[(m[3] ?? "").toLowerCase()]}`);
+  return found;
+}
+
+const UP = word("steg|stiger|stige|økte|øker|øke|økning\\p{L}*|opp|oppgang\\p{L}*|vekst\\p{L}*|vokste|høyere|hevet|hever|heving\\p{L}*|rose|rises?|rising|increased?|increases|up|raised?|raises|higher|grew|grow(?:s|th)|gain(?:s|ed)?|climbed|jumped");
+const DOWN = word("falt|faller|falle|fall|sank|synker|ned|nedgang\\p{L}*|lavere|kuttet|kutter|kutt\\p{L}*|senket|senker|redusert\\p{L}*|svekket|fell|falls?|falling|decreased?|decreases|declined?|declines|down|cuts?|lowered|lowers|lower|dropped|drops?|slid|shrank|reduced");
+const FLAT = word("uendret|unchanged|holdt|holder|held|holds|stabil\\p{L}*|steady");
+function directions(text: string): Set<string> {
+  return new Set([UP.test(text) ? "up" : "", DOWN.test(text) ? "down" : "", FLAT.test(text) ? "flat" : ""].filter(Boolean));
+}
+
+// Subjects that mean the same thing in a Norwegian article and an English source.
+const CONCEPTS: readonly [string, RegExp][] = [
+  ["inflation", /^(inflasjon|kjerneinflasjon|prisvekst|kpi|konsumpris|inflation|cpi|consumer|prices?$|prisene$)/],
+  ["rate", /^(rente|styringsrent|rate$|rates$|interest|policy)/], ["gdp", /^(bnp|bni|gdp|bruttonasjonal|output)/],
+  ["unemployment", /^(arbeidsledig|ledighet|unemploy|jobless)/], ["wages", /^(lønn|wage|pay$|earnings$)/],
+  ["revenue", /^(omsetning|inntekt|revenue|sales|turnover)/], ["profit", /^(overskudd|resultat|profit|income|tap$|loss)/],
+  ["penalty", /^(bot$|bøte|gebyr|overtredelsesgebyr|fine[sd]?$|penalt)/], ["shares", /^(aksje|kurs|share|stock|equit)/],
+  ["housing", /^(bolig|house|home|housing)/], ["trade", /^(eksport|import|handel|export|trade)/], ["tariff", /^(toll|tariff)/],
+  ["oil", /^(olje|oil|brent|gass|gas$)/], ["lending", /^(utlån|lån|kreditt|lending|loan|credit)/], ["debt", /^(gjeld|debt)/],
+  ["capital", /^(kapital|capital|egenkapital)/], ["growth", /^(vekst|growth)/], ["staff", /^(ansatt|årsverk|stilling|employee|staff|jobs?$|worker)/],
+  ["customers", /^(kunde|bruker|customer|user|client)/], ["investment", /^(invest|funding|finansiering|emisjon|kapitalinnhent|raise)/],
+  ["valuation", /^(verdsett|verdsatt|verdi$|valuation|valued|worth)/], ["bonds", /^(obligasjon|statsrente|bond|treasur|yield)/],
+  ["returns", /^(avkastning|return)/], ["fund", /^(fond|fund)/], ["currency", /^(krone|valuta|dollar|euro|currenc|exchange)/],
+  ["budget", /^(budsjett|budget|bevilg|spending|utgift)/], ["tax", /^(skatt|avgift|tax|duty)/], ["market", /^(marked|børs|market|index|indeks)/],
+];
+const NOT_A_SUBJECT = new Set(("prosent prosentpoeng percent basispunkt basispunkter milliard milliarder million millioner billion kroner dollar " +
+  "ifølge opplyser skriver melder uttaler samme siste forrige denne dette disse fjor that this with from have were which their about " +
+  "ingress bakgrunn kontekst konsekvenser norsk samt blant under over mellom etter siden fordi også mens eller hvor hadde være blir ble " +
+  "since after before during while than more most last year month months året måned måneder kvartal quarter").split(" "));
+function subjects(text: string): Set<string> {
+  const found = new Set<string>();
+  for (const token of text.toLowerCase().match(/[\p{L}&]{3,}/gu) ?? []) {
+    if (NOT_A_SUBJECT.has(token) || MONTH_WORD.test(token) || UP.test(token) || DOWN.test(token) || FLAT.test(token)) continue;
+    const concept = CONCEPTS.find(([, pattern]) => pattern.test(token));
+    if (concept) found.add(`#${concept[0]}`);
+    else if (token.length >= 5) found.add(token.slice(0, 5));
+  }
+  return found;
+}
+
+const PCT = "%|prosentpoeng|prosentenheter|prosent|percentage points?|per cent|percent|pct|basispunkt(?:er)?|basis points?|bps";
+const SCALE = "milliard(?:er)?|mrd\\.?|million(?:er)?|mill\\.?|mnok|billion(?:er)?|bn|trillion|tusen|thousand";
+const CURRENCY = "kroner|kr|nok|usd|dollar|euro|eur|pund|pounds?|gbp";
+const FIGURE = new RegExp(
+  `(?<![\\p{L}\\p{N}.,\\-–])(?:(NOK|USD|EUR|GBP|US\\$|[$€£])\\s?)?((?:\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+|\\d+)(?:[.,]\\d+)*)` +
+  `(?:\\s?(${PCT})(?![\\p{L}])|\\s?(${SCALE})(?![\\p{L}]))?(?:\\s(?:amerikanske |norske |us )?(${CURRENCY})(?![\\p{L}]))?`, "giu");
+const SCALES: Record<Lang, [RegExp, number][]> = {
+  no: [[/^milliard|^mrd/, 1e9], [/^billion/, 1e12], [/^million|^mill|^mnok/, 1e6], [/^tusen/, 1e3]],
+  en: [[/^billion|^bn/, 1e9], [/^trillion/, 1e12], [/^million|^mill/, 1e6], [/^thousand/, 1e3]],
+};
+const currencyOf = (raw: string): Unit | null => {
+  const c = raw.toLowerCase();
+  return /^(nok|kr|kroner|mnok)$/.test(c) ? "NOK" : /^(usd|us\$|\$|dollar)$/.test(c) ? "USD" : /^(eur|euro|€)$/.test(c) ? "EUR"
+    : /^(gbp|£|pund|pounds?)$/.test(c) ? "GBP" : null;
+};
+
+/**
+ * Every figure in a text with its unit and size. With claimsOnly, plain small integers, years
+ * and days of the month are left out: they are not quantitative claims.
+ */
+export function figures(text: string, lang: Lang, claimsOnly = false): Figure[] {
+  const out: Figure[] = [];
+  sentences(text).forEach((sentence, index) => {
+    for (const m of sentence.matchAll(FIGURE)) {
+      const [, prefix, rawNumber, pct, scale, suffix] = m;
+      const base = toNumber(rawNumber ?? "", lang);
+      if (!Number.isFinite(base)) continue;
+      const scaleWord = (scale ?? "").toLowerCase();
+      const factor = scaleWord ? SCALES[lang].find(([pattern]) => pattern.test(scaleWord))?.[1] ?? NaN : 1;
+      if (!Number.isFinite(factor)) continue;
+      const pctWord = (pct ?? "").toLowerCase();
+      let unit: Unit = "count";
+      let value = base * factor;
+      if (pctWord) {
+        if (/^(basis|bps)/.test(pctWord)) { unit = "pp"; value = base / 100; }
+        else unit = /^(prosentpoeng|prosentenheter|percentage)/.test(pctWord) ? "pp" : "percent";
+      } else {
+        unit = currencyOf(prefix ?? "") ?? currencyOf(suffix ?? "") ?? (scaleWord === "mnok" ? "NOK" : "count");
+      }
+      const bare = unit === "count" && factor === 1;
+      if (claimsOnly && bare) {
+        const after = sentence.slice((m.index ?? 0) + m[0].length);
+        const before = sentence.slice(0, m.index ?? 0);
+        const integer = Number.isInteger(base);
+        const year = integer && base >= 1900 && base <= 2100 && !/[\s\u00a0]/.test(rawNumber ?? "");
+        const day = integer && base <= 31 && (/^\.?\s?\p{L}+/u.test(after) && MONTH_WORD.test(after.match(/\p{L}+/u)?.[0] ?? "") ||
+          MONTH_WORD.test(before.match(/(\p{L}+)\s*$/u)?.[1] ?? ""));
+        const ordinal = /^\.\s?(kvartal|halvår|plass|gang)/i.test(after);
+        if (year || day || ordinal || (integer && base < 10)) continue;
+      }
+      value = Number(value.toPrecision(12));
+      out.push({ value, unit, scaled: factor !== 1, sentence: index, label: `${value} ${unit}` });
+    }
+  });
+  return out;
+}
+
+const isMoney = (unit: Unit) => unit === "NOK" || unit === "USD" || unit === "EUR" || unit === "GBP";
+/** Same size and the same kind of unit. An amount written without its currency may match a source amount. */
+const sameQuantity = (claim: Figure, source: Figure) => claim.value === source.value &&
+  (claim.unit === source.unit || (claim.unit === "count" && claim.scaled && isMoney(source.unit)));
+
+export type FigureCheck = { verified: string[]; unsupported: string[]; unit: string[]; period: string[]; direction: string[]; context: string[] };
+
+/** Checks every quantitative claim in the article against one passage of the source text. */
+export function checkFigures(article: string, evidence: string, evidenceLang: Lang, impliedYears: readonly string[] = []): FigureCheck {
+  const result: FigureCheck = { verified: [], unsupported: [], unit: [], period: [], direction: [], context: [] };
+  const claimSentences = sentences(article);
+  const sourceSentences = sentences(evidence);
+  const sourceFigures = figures(evidence, evidenceLang);
+  const add = (list: string[], label: string) => { if (!list.includes(label)) list.push(label); };
+  for (const claim of figures(article, "no", true)) {
+    const matches = sourceFigures.filter((f) => sameQuantity(claim, f));
+    if (matches.length === 0) {
+      // The digits may appear in the source with another unit or size: that is a different fact.
+      const sameDigits = sourceFigures.some((f) => String(f.value).replace(/0+$/, "").replace(".", "") === String(claim.value).replace(/0+$/, "").replace(".", "") ||
+        f.value === claim.value);
+      add(sameDigits ? result.unit : result.unsupported, claim.label);
+      continue;
+    }
+    const sentence = claimSentences[claim.sentence] ?? "";
+    const wantPeriods = [...periods(sentence)].filter((p) => !impliedYears.includes(p));
+    const wantDirections = [...directions(sentence)];
+    const wantSubjects = subjects(sentence);
+    const failed = new Set<"period" | "direction" | "context">();
+    let passed = false;
+    for (const match of matches) {
+      const here = sourceSentences[match.sentence] ?? "";
+      const around = [sourceSentences[match.sentence - 1] ?? "", here, sourceSentences[match.sentence + 1] ?? ""].join(" ");
+      const gotPeriods = periods(around);
+      const gotDirections = directions(here);
+      const gotSubjects = subjects(here);
+      const periodOk = wantPeriods.every((p) => gotPeriods.has(p));
+      const directionOk = wantDirections.every((d) => gotDirections.has(d));
+      const contextOk = [...wantSubjects].some((s) => gotSubjects.has(s));
+      if (periodOk && directionOk && contextOk) { passed = true; break; }
+      if (!periodOk) failed.add("period");
+      if (!directionOk) failed.add("direction");
+      if (!contextOk) failed.add("context");
+    }
+    if (passed) add(result.verified, claim.label);
+    else for (const kind of failed) add(result[kind], claim.label);
+  }
+  return result;
 }
 
 const ADVICE = /(kjøpsanbefaling|salgsanbefaling|bør (?:du |man |investorer )?(?:kjøpe|selge)|vi anbefaler|anbefaler (?:å )?(?:kjøp|salg)|garantert avkastning|risikofri|sikker gevinst|kursmål)/i;
-const LEGAL = /(tiltal|siktet|siktelse|dømt|\bdom\b|svindel|bedrageri|hvitvasking|innsidehandel|markedsmanipul|overtredelsesgebyr|konkurs|charges|fraud|lawsuit|søksmål|sanksjon)/i;
 const HEDGED = /(ifølge|opplyser|skriver|melder|i en pressemelding|uttaler)/i;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Legal, regulatory and sensitive financial statements. Each needs the same kind of statement
+ * in the source text (Norwegian or English) and every named party in the source.
+ */
+const SENSITIVE: readonly { id: string; claim: RegExp; source: RegExp }[] = [
+  { id: "penalty", claim: word("overtredelsesgebyr\\p{L}*|gebyr\\p{L}*|bot|boten|bøter|bøtelagt"), source: /overtredelsesgebyr|gebyr|\bbot\b|bøte|\bfine[sd]?\b|penalt/i },
+  { id: "charges", claim: word("tiltal\\p{L}*|siktet|siktelse\\p{L}*|anklag\\p{L}*"), source: /tiltal|sikte|anklag|charg|indict|alleg/i },
+  { id: "conviction", claim: word("dømt|dom|dommen|domfelt\\p{L}*"), source: /dømt|\bdom\b|dommen|domfel|convict|sentenc|judg|guilty/i },
+  { id: "fraud", claim: word("svindel\\p{L}*|bedrageri\\p{L}*|markedsmanipul\\p{L}*|innsidehandel\\p{L}*|hvitvask\\p{L}*"), source: /svindel|bedrageri|manipul|innsidehandel|hvitvask|fraud|insider trading|launder/i },
+  { id: "lawsuit", claim: word("søksmål\\p{L}*|saksøk\\p{L}*"), source: /søksmål|saksøk|lawsuit|\bsue[sd]?\b|complaint|litigation/i },
+  { id: "sanction", claim: word("sanksjon\\p{L}*"), source: /sanksjon|sanction/i },
+  { id: "insolvency", claim: word("konkurs\\p{L}*|insolven\\p{L}*|mislighold\\p{L}*"), source: /konkurs|insolven|mislighold|bankrupt|chapter 11|default/i },
+  { id: "ban", claim: word("forbud\\p{L}*|forbyr|forbudt"), source: /forbud|forbyr|\bban(?:s|ned)?\b|prohibit/i },
+  { id: "decision", claim: word("vedtak\\p{L}*|vedtatt|vedtok|pålegg\\p{L}*|pålagt"), source: /vedtak|vedtatt|vedtok|pålegg|pålagt|adopt|\border|approv|final rule|decision|decided/i },
+  { id: "licence", claim: word("konsesjon\\p{L}*|tilbakekall\\p{L}*"), source: /konsesjon|tilbakekall|licen[cs]e|authori[sz]ation|revok|withdraw/i },
+  { id: "in_force", claim: word("trer i kraft|i kraft fra|ikrafttredelse\\p{L}*|frist|fristen"), source: /kraft|frist|effective|into force|deadline|compliance date/i },
+  { id: "investigation", claim: word("granskning\\p{L}*|gransker|etterforsk\\p{L}*"), source: /gransk|etterforsk|investigat|\bprobe/i },
+  { id: "layoffs", claim: word("oppsigelse\\p{L}*|sier opp|permitter\\p{L}*|nedbeman\\p{L}*"), source: /oppsig|sier opp|permitter|nedbeman|layoff|job cuts|redundan/i },
+  { id: "writedown", claim: word("nedgrader\\p{L}*|resultatvarsel\\p{L}*|nedskriv\\p{L}*"), source: /nedgrader|resultatvarsel|nedskriv|downgrad|profit warning|write-?down|impairment/i },
+  { id: "takeover", claim: word("oppkjøp\\p{L}*|kjøper opp|fusjon\\p{L}*"), source: /oppkjøp|kjøper|fusjon|acqui|merger|takeover/i },
+];
+const GENERIC_NAMES = new Set(["Norge", "Europa", "EU", "EØS", "USA", "Norden", "Ifølge", "Bakgrunn", "Ingress", "Konsekvenser", "Norsk"]);
+
+/** Proper names in a sentence: capitalised words after the first, and a first word that is an acronym or starts a longer name. */
+function namedParties(sentence: string): string[] {
+  const tokens = sentence.match(/[\p{L}\p{N}&][\p{L}\p{N}&.\-]*/gu) ?? [];
+  const capital = (t: string | undefined) => !!t && /^\p{Lu}/u.test(t);
+  return [...new Set(tokens.filter((token, i) => {
+    const clean = token.replace(/[.\-]+$/, "");
+    if (clean.length < 2 || !capital(clean) || GENERIC_NAMES.has(clean) || MONTH_WORD.test(clean)) return false;
+    return i > 0 || (clean.length >= 2 && clean === clean.toUpperCase()) || capital(tokens[1]);
+  }).map((t) => t.replace(/[.\-]+$/, "").replace(/s$/, "")))];
+}
+
+/** Sensitive statements the source text does not carry. */
+export function unverifiedSensitiveClaims(article: string, evidence: string, sourceName: string): string[] {
+  const haystack = `${evidence} ${sourceName}`.toLowerCase();
+  const out: string[] = [];
+  for (const sentence of sentences(article)) {
+    for (const kind of SENSITIVE) {
+      if (!kind.claim.test(sentence)) continue;
+      const missing = kind.source.test(evidence) ? namedParties(sentence).filter((name) => !haystack.includes(name.toLowerCase())) : ["*"];
+      if (missing.length > 0) {
+        const label = missing[0] === "*" ? kind.id : `${kind.id}:${missing.slice(0, 3).join("|")}`;
+        if (!out.includes(label)) out.push(label);
+      }
+    }
+  }
+  return out;
+}
 
 function section(content: string, heading: RegExp): string {
   const parts = content.split(/^#{2,3}\s+/m);
   return parts.find((part) => heading.test(part.split("\n")[0] ?? "")) ?? "";
 }
+
+const CATEGORY: readonly [RegExp, keyof Omit<GateAssessment, "verifiedSourceEvidence" | "notMachineVerified">][] = [
+  [/^(unsupported_|figure_|unverified_sensitive_claim|legal_claim|insufficient_source_evidence|source_not_reachable)/, "unverifiedClaims"],
+  [/^(norwegian_context_missing|investment_advice_language|no_existing_topic|search_intent_conflict|not_a_news_article|duplicate_check_not_clean)/, "editorialJudgement"],
+  [/./, "structuralValidation"],
+];
 
 export function evaluateEditorialGate(input: GateInput): GateResult {
   const reject: string[] = [];
@@ -80,6 +316,9 @@ export function evaluateEditorialGate(input: GateInput): GateResult {
   else {
     if (!input.source.autoPublish) review.push("source_not_approved_for_auto_publish");
     if (input.source.rights === "link_only" || input.source.rights === "unverified") review.push("rights_do_not_cover_intended_use");
+    // Reuse terms are documented for named parts of a publisher's site, never for the whole institution.
+    else if (!input.source.licence) review.push("licence_not_documented");
+    else if (!inDocumentedScope(input.sourceUrl, input.source)) review.push("source_page_outside_documented_reuse_scope");
   }
   if (!input.sourceReachable) review.push("source_not_reachable");
   if (!Number.isFinite(ageHours) || ageHours < -0.1) reject.push("invalid_source_date");
@@ -107,17 +346,35 @@ export function evaluateEditorialGate(input: GateInput): GateResult {
   if (input.knownTopicOrEntityMatches < 1) review.push("no_existing_topic_or_entity_relation");
   if (ADVICE.test(input.content) || ADVICE.test(input.title)) review.push("investment_advice_language");
 
-  // Every figure in the article must be present in the source text.
-  const supported = evidenceFigures(input.evidence);
-  const unsupported = claimedFigures(`${input.title} ${input.content}`).filter((f) => !supported.has(f));
-  if (unsupported.length > 0) review.push(`unsupported_figures:${unsupported.slice(0, 5).join("|")}`);
+  // Quantitative claims: unit, size, period, direction and subject must agree with one source passage.
+  const article = `${input.title}\n${input.metaDescription}\n${input.content}`;
+  const year = Number.isFinite(published) ? [String(new Date(published).getUTCFullYear())] : [];
+  const checked = checkFigures(article, input.evidence, input.source?.language ?? "no", year);
+  const flag = (code: string, list: string[]) => { if (list.length > 0) review.push(`${code}:${list.slice(0, 5).join("|")}`); };
+  flag("unsupported_figures", checked.unsupported);
+  flag("figure_unit_or_magnitude_mismatch", checked.unit);
+  flag("figure_period_mismatch", checked.period);
+  flag("figure_direction_mismatch", checked.direction);
+  flag("figure_context_unverified", checked.context);
+  const sourceYears = new Set([...(input.evidence.match(/(?<![\d.,])(?:19|20)\d{2}(?![\d%])/g) ?? []), ...year]);
+  flag("unsupported_year", [...new Set(plain(article).match(/(?<![\d.,\p{L}-])(?:19|20)\d{2}(?![\d%\p{L}-])/gu) ?? [])].filter((y) => !sourceYears.has(y)));
 
-  // Legal and enforcement claims need a primary source and attribution in the text.
-  if (LEGAL.test(`${input.title} ${input.content}`) &&
+  // Legal, regulatory and sensitive financial statements: primary source, attribution, and the
+  // same statement and parties in the source text. Anything less goes to an editor.
+  const sensitive = unverifiedSensitiveClaims(article, input.evidence, input.source?.name ?? "");
+  flag("unverified_sensitive_claim", sensitive);
+  if (SENSITIVE.some((kind) => kind.claim.test(plain(article))) &&
       (input.source?.kind !== "primary" || !HEDGED.test(input.content))) {
     review.push("legal_claim_needs_review");
   }
 
+  const assessment: GateAssessment = {
+    verifiedSourceEvidence: checked.verified, structuralValidation: [], unverifiedClaims: [], editorialJudgement: [],
+    notMachineVerified: "non_numeric_claims",
+  };
+  for (const reason of [...reject, ...review]) {
+    assessment[CATEGORY.find(([pattern]) => pattern.test(reason))![1]].push(reason);
+  }
   const decision: GateDecision = reject.length > 0 ? "REJECT" : review.length > 0 ? "REVIEW_REQUIRED" : "PUBLISH";
-  return { decision, reject, review };
+  return { decision, reject, review, assessment };
 }

@@ -31,3 +31,4 @@
 - `source-registry.ts` is the only source contract: unregistered hosts are ignored and only primary sources with confirmed reuse terms may auto-publish. Why: secondary press and unverified rights must end in review.
 - Model prices live in `MODEL_PRICES`; a model missing there blocks generation. Why: unknown cost must fail closed.
 - Pilot articles are inserted as drafts and published only by `publish_editorial_pilot_article`, after `editorial-gate.ts` returns PUBLISH. Why: one audited path enforces the publication limits.
+- More pilot rules: `supabase/functions/fetch-and-process-feeds/AGENTS.md`. Why: function-scoped.

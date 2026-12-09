@@ -2,7 +2,11 @@
 - [x] Pilot controls, discovery, evidence, editorial gate, ledger SQL, source contract and registration package built and tested in isolation (9 Dec 2026).
 - [ ] Waits on approval: backup confirmation, function deploy, migration (sql/01+02), source registration and activation, pilot authorisation, switches, optional schedule. Order in docs/ops/organic-growth/README.md.
 - [ ] Waits on confirmed reuse terms: Finanstilsynet, Regjeringen.no, ECB (registered as not approved for auto-publish).
+- [x] Pre-activation remediation (10 Dec 2026): indirect Norwegian relevance for international events, topical-relevance rename, fact check on unit/size/period/direction/subject, documented licences, priced provider calls, AI enrichment removed from the pilot path.
 - [ ] Not exercised: wired generation path end to end (needs ledger in a database and a paid call).
+- [ ] Open before activation: backup time or approved export; proof that the migration tool rolls back a failing file; reuse terms for Finanstilsynet, Regjeringen.no, ECB, Bank of England and company newsrooms; GDELT access (answered 429).
+- [ ] Maintenance, separate from the pilot: the ordinary article sitemap is written at build time, so Publish on a regular cadence once articles are published automatically.
+- [ ] Not built, waits on approval: cached collection of Hacker News, Google Trends and Wikimedia signals into `datasets`.
 
 # Database recovery
 

@@ -50,19 +50,65 @@ Tallene under er **målt** i denne kjøringen. Autoritet er redaksjonell vurderi
 | Google Trends – daglige trender (NO) | `https://trends.google.com/trending/rss?geo=NO` | 200 | INDIREKTE indikator: rangert liste med omtrentlige intervaller, ikke søkevolum | Gratis feed; vilkår ikke kontrollert | Trendsignal for nyheter |
 | Hacker News – toppsaker | `https://hacker-news.firebaseio.com/v0/topstories.json` | 200 | INDIREKTE indikator: oppmerksomhet i et teknologimiljø, ikke norsk | Gratis | Trendsignal for teknologi |
 | GDELT – nyhetsomtale | `https://api.gdeltproject.org/api/v2/doc/doc?query=norges%20bank&mode=artlist&format=json&maxrecords=3` | 429 | INDIREKTE indikator: antall omtaler | Gratis; svarte 429 (maks ett kall per 5 s) | Trendsignal |
-| Google Search Console (finnes) | intern synk | – | MÅLT: egne klikk og visninger | Gratis | Eneste målte etterspørselssignal; fortsatt kun observasjon |
+| Google Search Console (finnes) | intern synk | – | MÅLT: klikk og visninger for egne sider (egen synlighet, ikke samlet etterspørsel) | Gratis | Eneste målte førstepartssignal; fortsatt kun observasjon |
 
-## Rettigheter – hva som er bekreftet
+## Rettigheter – eksakte vilkår for godkjente primærkilder (lest 9. des. 2026)
 
-| Kilde | Side | Funnet tekst |
-|---|---|---|
-| SSB | `https://www.ssb.no/diverse/lisens` | «Creative Commons Navngivelse 4…» |
-| Norges Bank | `https://www.norges-bank.no/Opphavsrett/` | «…tillatt å kopiere materiale fra Norges Banks nettsider … dersom Norges Bank oppgis som kilde» |
-| SEC | `https://www.sec.gov/about/privacy-information` | «…considered public information and may be copied or further distributed … without the SEC's permission» |
-| Federal Reserve | `https://www.federalreserve.gov/disclaimer.htm` | «…information on Board's website is in the public domain and may be copied and distributed without permission» |
-| Finanstilsynet, Regjeringen.no, ECB | – | Ikke bekreftet. Kildene er derfor ikke godkjent for autopublisering. |
+Vilkårene gjelder utgiverens **egen tekst** på de oppgitte sidetypene. De gjelder ikke hele institusjonens nettsted, og aldri bilder, logoer, vedlegg eller innhold fra tredjepart. Samme opplysninger ligger maskinlesbart i `source-registry.ts` (`licence`, `evidencePaths`); en side utenfor sidetypen gir REVIEW_REQUIRED.
 
-Uansett lisens: artikler skrives selvstendig med kildehenvisning. Ingen tekst eller bilder kopieres, og bilder hentes aldri fra kilden.
+| Kilde | Vilkårsside | Ordlyd (sitat) | Kreditering | Bearbeiding tillatt etter vilkårene | Ikke omfattet | Sidetype vilkårene brukes på |
+|---|---|---|---|---|---|---|
+| Norges Bank | `https://www.norges-bank.no/Opphavsrett/` | «…forutsatt at ikke annet fremgår på Norges Banks nettsider (på grunn av tredjemanns rettigheter eller andre grunner) er det tillatt å kopiere materiale fra Norges Banks nettsider … dersom Norges Bank oppgis som kilde.» og «Det er ikke tillatt å gjøre endringer i materialets og nettsidenes innhold» | Norges Bank oppgis som kilde | **Nei** – kun uendret kopi | Tredjemanns materiale, sedler (egne regler), bilder, nettdesign | `/aktuelt/` |
+| Statistisk sentralbyrå | `https://www.ssb.no/diverse/lisens` | «Innhold og layout på disse nettsidene er opphavsrettslig beskyttet. Vi benytter lisensen Creative Commons Navngivelse 4.0 Internasjonal (CC BY 4.0).» | SSB, helst med lenke til ssb.no, lenke til lisensen, merke endringer | Ja | Bilder («kan ikke gjenbrukes av andre enn Statistisk sentralbyrå»), andres materiale | hele ssb.no |
+| SEC | `https://www.sec.gov/about/privacy-information` | «Information presented on sec.gov is considered public information and may be copied or further distributed by users of the web site without the SEC's permission. Please consider appropriate citation to the SEC as the source.» | SEC som kilde | Ja | SEC-segl, logoer og illustrasjoner, varemerker, dokumenter skrevet av tredjepart | `/newsroom/press-releases` |
+| Federal Reserve Board | `https://www.federalreserve.gov/disclaimer.htm` | «Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information.» | Board som kilde | Ja | Foto, grafikk og materiale merket med annen rettighetshaver; segl og logoer | `/newsevents/pressreleases` |
+| Finanstilsynet, Regjeringen.no, ECB, Bank of England, selskapenes nyhetsrom | – | Ikke bekreftet (ECBs side ble lest, men gjenbruksavsnittet ble ikke entydig identifisert). | – | – | – | Ikke godkjent for autopublisering |
+
+Hvordan Marketrends bruker kildene, uansett vilkår: egen, selvstendig tekst som gjengir fakta og tall med kildehenvisning og lenke. Ingen avsnitt kopieres. Bilder hentes aldri fra kilden (pilotløpet lagrer nå artikkelen uten bilde, og nettstedets egne reservebilder brukes). Norges Banks vilkår tillater ikke bearbeidede kopier; bruken her er derfor omtale av fakta med kilde, ikke gjengivelse av bankens tekst. Dette er en redaksjonell vurdering, ikke juridisk rådgivning.
+
+## Internasjonale kilder (målt 9. des. 2026 kl. 23:20 UTC)
+
+Internasjonale medier brukes til oppdagelse, bekreftelse og som dekningssignal. Fakta hentes fra primærkilden, og teksten skrives selvstendig på norsk.
+
+| Kilde | Type | Eksakt adresse | Svar | Saker | Rettigheter | Bruk | Beslutning |
+|---|---|---|---|---|---|---|---|
+| Bank of England | Primær | `https://www.bankofengland.co.uk/rss/news` | 200 | 50 | Ubekreftet | Rentebeslutninger, stabilitet | I kontrakten, ikke autopublisering |
+| Nvidia nyhetsrom | Primær (selskap) | `https://nvidianews.nvidia.com/releases.xml` | 200 | 20 | Ubekreftet | Selskapsmeldinger | I kontrakten, ikke autopublisering |
+| Microsoft | Primær (selskap) | `https://news.microsoft.com/feed/` | 200 | 10 | Ubekreftet | Selskapsmeldinger | Som over |
+| Google | Primær (selskap) | `https://blog.google/rss/` | 200 | 20 | Ubekreftet | Selskapsmeldinger | Som over |
+| OpenAI | Primær (selskap) | `https://openai.com/news/rss.xml` | 200 | 200 (lest; feeden er 885 kB med hele arkivet) | Ubekreftet | Selskapsmeldinger | Som over – stor feed, hentes sjeldnere |
+| SEC EDGAR 8-K | Primær | `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&output=atom` | 200 | 40 | Offentlig informasjon; innholdet er skrevet av selskapene | Børsmeldinger fra selskaper | AVVENT – høyt volum, krever filter per selskap |
+| Bloomberg Markets | Sekundær | `https://feeds.bloomberg.com/markets/news.rss` | 200 | 20 | Kun tittel og lenke; betalingsmur | Oppdagelse, dekning | I kontrakten, kun oppdagelse |
+| Financial Times | Sekundær | `https://www.ft.com/rss/home/international` | 200 | 10 | Kun tittel og lenke; betalingsmur | Oppdagelse, dekning | Som over |
+| Ars Technica | Sekundær | `https://feeds.arstechnica.com/arstechnica/index` | 200 | 20 | Kun tittel og lenke | Oppdagelse | Som over |
+| Sifted | Sekundær | `https://sifted.eu/feed` | 200 | 24 | Kun tittel og lenke | Europeisk startup | Som over |
+| Tech.eu | Sekundær | `https://tech.eu/feed/` | 200 | 20 | Kun tittel og lenke | Europeisk startup | Som over |
+| Cointelegraph | Sekundær | `https://cointelegraph.com/rss` | 200 | 30 | Kun tittel og lenke | Krypto | Som over |
+| Decrypt | Sekundær | `https://decrypt.co/feed` | 200 | 37 | Kun tittel og lenke | Krypto | Som over |
+| Techmeme | Aggregator | `https://www.techmeme.com/feed.xml` | 200 | 15 | Kun tittel og lenke | Redaksjonelt rangert toppliste: indirekte dekningssignal | AVVENT – lenkene peker til Techmeme, ikke til kilden |
+| VentureBeat | Sekundær | `https://venturebeat.com/feed/` | 429 | – | – | – | IKKE REGISTRER – avviste målingen |
+| Finextra | Sekundær | `https://www.finextra.com/rss/headlines.aspx` | 403 | – | – | – | IKKE REGISTRER – blokkerer maskinell lesing |
+| IMF | Primær | `https://www.imf.org/en/News/RSS?Language=ENG` | 404 | – | – | – | IKKE REGISTRER – adressen finnes ikke |
+
+«I kontrakten» betyr at verten står i `source-registry.ts`. Ingen av disse er lagt inn i `rss_feeds` eller `source_library` i produksjon.
+
+## Popularitets- og trendsignaler – hva som faktisk kan måles
+
+Fem ulike ting holdes atskilt og blandes aldri til ett tall. Ingen av dem inngår i kandidatens poengsum.
+
+| Signal | Kilde | Målt tilgang 9. des. 2026 | Hva tallet er | Hva det ikke er | Kostnad og vilkår | Vurdering |
+|---|---|---|---|---|---|---|
+| Egen søkesynlighet | Google Search Console (finnes) | Daglig synk, 56 komplette dager | MÅLT: klikk og visninger for **våre egne sider** | Ikke samlet søke- eller markedsetterspørsel; sier ingenting om temaer vi ikke dekker | Gratis | Brukes som `gscVisibility`; fortsatt kun observasjon |
+| Mediedekning | Registrerte feeder | Måles i hver innsamling | MÅLT i utvalget: antall registrerte kilder som omtaler samme hendelse | Ikke lesertall | Gratis | I bruk (`corroboration`) |
+| Mediedekning globalt | GDELT DOC 2.0 | **429 på tre forsøk** («one request every 5 seconds») | Ville vært antall omtaler over tid | – | Gratis, streng rategrense | UBEKREFTET tilgang. Ikke integrer før et kall har lyktes; i så fall ett kall per kvalifisert kandidat, lagret |
+| Ekstern popularitet (teknologi) | Hacker News – Algolia `…/api/v1/search?tags=front_page` og Firebase `…/v0/item/<id>.json` | 200, begge | MÅLT: poeng og antall kommentarer per sak | Ikke norsk, ikke finanspublikum | Gratis, ingen nøkkel | Egnet: ett kall henter forsiden (30 saker). Lagres og matches mot kandidater på lenke |
+| Søkeinteresse | Google Trends daglig RSS, `geo=NO` og `geo=US` | 200, 10 saker hver | INDIREKTE: rangert liste med grove intervaller («100+», «200+») | Ikke søkevolum; brede temaer, sjelden finans | Gratis feed, vilkår ikke kontrollert | Egnet som svakt signal: to kall per time dekker begge lister |
+| Sidevisninger på Wikipedia | Wikimedia REST | 200 | INDIREKTE: målte visninger av en artikkel | Ikke søkeetterspørsel | Gratis, åpent | Egnet for evergreen og Academy |
+| Samlet markeds- og søkeetterspørsel | – | Finnes ikke i systemet | – | – | Krever betalt verktøy | UKJENT. Står som `marketDemand: "unknown"` |
+
+Innhenting, når det godkjennes: lette signaler hentes samlet (ett kall per signalkilde per innsamling), lagres i eksisterende `datasets`, og detaljert kildeevidens leses bare for kandidater som allerede er kvalifisert. Ingen betalte abonnement, ingen masseskraping.
+
+Mulighetsrommet («viktig internasjonalt, lite dekket på norsk») kan i dag bare vises som: kvalifisert internasjonal hendelse der ingen registrert norsk kilde har samme sak i utvalget, og der vi selv ikke har dekket den. I prøven gjaldt det alle sju indirekte kandidatene. Det er en observasjon i vårt eget utvalg, ikke en måling av norsk mediedekning.
 
 ## Duplikater mot dagens registre
 
@@ -77,7 +123,8 @@ Kontrakten ligger i `supabase/functions/fetch-and-process-feeds/source-registry.
 
 - En adresse som ikke tilhører en registrert kilde, ignoreres.
 - Sekundærkilder (presse) brukes bare til oppdagelse og bekreftelse, aldri som eneste grunnlag og aldri til autopublisering.
-- Bare primærkilder med bekreftede rettigheter kan gi automatisk publisering: Norges Bank, SSB, SEC og Federal Reserve.
+- Bare primærkilder med dokumenterte vilkår (side, dato, ordlyd, unntak) og sider innenfor oppgitt sidetype kan gi automatisk publisering: Norges Bank, SSB, SEC og Federal Reserve.
+- Internasjonale hendelser kvalifiserer gjennom dokumentert indirekte norsk relevans, ikke bare når Norge nevnes.
 - Ubekreftede rettigheter gir alltid REVIEW_REQUIRED.
 
 ## Registrering (ikke kjørt)

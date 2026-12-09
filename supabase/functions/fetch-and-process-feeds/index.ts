@@ -166,7 +166,7 @@ STRUKTUR:
 4. **Konsekvenser** – Hva skjer videre, implikasjoner
 
 KATEGORIER: "Krypto & Trading", "Teknologi & AI", "Finans & Marked", "Gründer & Startups", "Penger & Karriere", "Trender & Analyse", "Guider & Forklart"
-ARTIKKELTYPE: "breaking" (akutt nyhet), "analysis" (dybdeanalyse), "guide" (forklarende), "feature" (lengre reportasje)
+ARTIKKELTYPE: "news" (nyhetssak fra en primærkilde), "breaking" (akutt nyhet), "analysis" (dybdeanalyse), "guide" (forklarende), "feature" (lengre reportasje)
 
 RETURNER JSON:
 {"title":"...","meta_description":"...","category":"...","article_type":"...","tags":["t1","t2","t3","t4","t5"],"content":"## ...\\n\\n**Ingress:** ...\\n\\n### Bakgrunn\\n...\\n\\n### Norsk kontekst\\n...\\n\\n### Konsekvenser\\n...","archived_sources":["url"],"risk_warning":"...","ai_quality_score":0.85}`;
@@ -441,13 +441,19 @@ serve(async (req) => {
     allItems.sort((a, b) => b.preScore - a.preScore);
     // Deterministic selection before any AI call: only qualified items from sources
     // approved for automatic publishing are considered, strongest first.
-    const discovered = discover(allItems.map(entry => entry.item), { now: startTime });
-    const rank = new Map(discovered.filter(c => c.qualified && c.source.autoPublish).map((c, index) => [c.sourceKey, index]));
+    // Existing graph names (cluster seeds) document on-topic coverage; one bounded read, no AI.
+    const { data: seedNodes, error: seedError } = await supabase.from('cluster_seed_nodes').select('node_name').limit(500);
+    if (seedError) throw new Error(`cluster seed lookup failed: ${seedError.message}`);
+    const discovered = discover(allItems.map(entry => entry.item), {
+      now: startTime, graphTerms: (seedNodes ?? []).map((n: { node_name: string }) => n.node_name),
+    });
+    // Only news from sources approved for automatic publishing enters generation; other routes wait for an editor.
+    const rank = new Map(discovered.filter(c => c.qualified && c.source.autoPublish && c.route === 'news').map((c, index) => [c.sourceKey, index]));
     const keyOf = (link: string) => sourceKey(link) ?? '';
     const discoveryScore = new Map(discovered.map(c => [c.sourceKey, c.score]));
     const queue = allItems.filter(entry => rank.has(keyOf(entry.item.link)))
       .sort((a, b) => (rank.get(keyOf(a.item.link)) ?? 0) - (rank.get(keyOf(b.item.link)) ?? 0));
-    const estimatedCredits = attemptCostCeiling(PROMPT_CHARS_CEILING);
+    const estimatedCredits = attemptCostCeiling(PROMPT_CHARS_CEILING, startTime);
     let attempts = 0;
     let pilotStop: string | null = null;
     console.log(`Total items collected: ${allItems.length}, processing top ${RATE_LIMIT.maxArticlesPerRun} by score`);
@@ -660,7 +666,8 @@ serve(async (req) => {
           article_type: aiResult.article_type || 'news',
           ai_quality_score: qualityScore, content: aiResult.content,
           source_url: item.link, source_name: feedName,
-          image_url: imageUrl, published: false, ai_status: 'success',
+          // Images are never taken from the source: its reuse terms do not cover them.
+          image_url: null, published: false, ai_status: 'success',
           archived_sources: aiResult.archived_sources || [item.link],
           risk_warning: aiResult.risk_warning || null,
           embedding: embedding as any,
@@ -700,18 +707,9 @@ serve(async (req) => {
         }, insertedArticle.id);
         results.push({ title: aiResult.title, slug: finalSlug, quality_score: qualityScore, pre_ai_score: preScore, auto_published: shouldPublish });
 
-        // Enrich (topics + entities) immediately so the graph never falls behind.
-        try {
-          await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/enrich-article`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
-              'x-cron-secret': Deno.env.get('CRON_SECRET') ?? '',
-            },
-            body: JSON.stringify({ article_id: insertedArticle.id }),
-          });
-        } catch (e) { console.error('enrich dispatch failed', e); }
+        // No AI enrichment call here: the hourly deterministic pass (deterministic_enrich_batch and
+        // rebuild_article_clusters) links the article to existing topics, entities and clusters, so
+        // an attempt makes exactly two provider calls, both covered by the budget ledger.
       } else if (insertError) {
         await closeAttempt('failed', null, gate.decision, ['article_insert_failed']);
         totalFailed++;

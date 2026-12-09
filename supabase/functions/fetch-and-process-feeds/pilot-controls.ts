@@ -37,23 +37,34 @@ export const PILOT_LIMITS = {
   maxProviderCallsPerAttempt: 1, // no retries
   maxEvidenceChars: 6000,
   maxOutputTokens: 4096,
+  maxEmbeddingChars: 20000,      // the duplicate check clips its input to this length
   maxBudgetCredits: 2,
 } as const;
 
 /**
- * Credits per token, read from the gateway model catalogue on 9 Dec 2026.
- * A model missing here has an unknown price, and an unknown price blocks generation.
+ * Where the prices below come from and how long they may be trusted. After validUntil the
+ * cost is treated as unknown and generation is blocked until the catalogue is read again.
  */
+export const PRICE_SHEET = {
+  origin: "Lovable AI Gateway model catalogue (GET https://ai.gateway.lovable.dev/v1/models), pricing.input.text and pricing.output.text, first tier, standard service tier, cost_currency credits",
+  readOn: "2026-12-09",
+  validUntil: "2027-01-08",   // 30 days
+} as const;
+
+export function pricesValid(now: number): boolean {
+  return Number.isFinite(now) && now >= Date.parse(`${PRICE_SHEET.readOn}T00:00:00Z`) && now < Date.parse(`${PRICE_SHEET.validUntil}T00:00:00Z`);
+}
+
+/** Credits per token. A model missing here has an unknown price, and an unknown price blocks generation. */
 export const MODEL_PRICES: Readonly<Record<string, { input: number; output: number }>> = {
   "google/gemini-3.1-flash-lite": { input: 0.000001, output: 0.000006 },
-  "google/gemini-3-flash-preview": { input: 0.000002, output: 0.000012 },
-  "google/gemini-embedding-2": { input: 0.0000008, output: 0 },
+  "openai/text-embedding-3-small": { input: 0.00000008, output: 0 },
 };
 
+/** Every provider call an attempt makes. AI enrichment is not one of them: the hourly deterministic pass covers the graph. */
 export const PILOT_MODELS = {
   generation: "google/gemini-3.1-flash-lite",
-  enrichment: "google/gemini-3-flash-preview",
-  embedding: "google/gemini-embedding-2",
+  embedding: "openai/text-embedding-3-small", // the model the duplicate check and the stored vectors use
 } as const;
 
 export type CallEstimate = { model: string; inputTokens: number; outputTokens: number };
@@ -75,17 +86,15 @@ export function worstCaseCredits(
 }
 
 /**
- * One attempt = one article generation, one duplicate-check embedding and one
- * enrichment call. Input ceilings assume one token per character, which
- * overstates the cost (real text runs 3–4 characters per token).
+ * One attempt = one article generation and one duplicate-check embedding; nothing else calls
+ * a provider. Input ceilings assume one token per character, which overstates the cost (real
+ * text runs 3–4 characters per token). Null when a price is unknown or the price sheet has expired.
  */
-export function attemptCostCeiling(promptChars: number, models: { generation: string; enrichment: string; embedding: string } = PILOT_MODELS): number | null {
-  if (!Number.isFinite(promptChars) || promptChars <= 0) return null;
-  const articleChars = PILOT_LIMITS.maxOutputTokens * 4;
+export function attemptCostCeiling(promptChars: number, now: number, models: { generation: string; embedding: string } = PILOT_MODELS): number | null {
+  if (!Number.isFinite(promptChars) || promptChars <= 0 || !pricesValid(now)) return null;
   return worstCaseCredits([
     { model: models.generation, inputTokens: promptChars, outputTokens: PILOT_LIMITS.maxOutputTokens },
-    { model: models.embedding, inputTokens: articleChars, outputTokens: 0 },
-    { model: models.enrichment, inputTokens: articleChars + 4000, outputTokens: 2048 },
+    { model: models.embedding, inputTokens: PILOT_LIMITS.maxEmbeddingChars, outputTokens: 0 },
   ]);
 }
 
