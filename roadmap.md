@@ -1,3 +1,9 @@
+# Organic Growth Launch V1
+- [x] Pilot controls, discovery, evidence, editorial gate, ledger SQL, source contract and registration package built and tested in isolation (9 Dec 2026).
+- [ ] Waits on approval: backup confirmation, function deploy, migration (sql/01+02), source registration and activation, pilot authorisation, switches, optional schedule. Order in docs/ops/organic-growth/README.md.
+- [ ] Waits on confirmed reuse terms: Finanstilsynet, Regjeringen.no, ECB (registered as not approved for auto-publish).
+- [ ] Not exercised: wired generation path end to end (needs ledger in a database and a paid call).
+
 # Database recovery
 
 ## Category presentation

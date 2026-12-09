@@ -7,6 +7,8 @@ export interface PublishEligibilityInput {
   content: string;
   tagsLength: number;
   sourceName: string;
+  /** Set by the source contract; when given it replaces the legacy name list. */
+  sourceApprovedForAutoPublish?: boolean;
   sourceEvidenceChars: number;
   semanticAvailable: boolean;
   semanticDecision: string;
@@ -38,7 +40,7 @@ export function evaluatePublishEligibility(input: PublishEligibilityInput): Publ
   const reasons: string[] = [];
   const titleWords = (input.title || '').trim().split(/\s+/).filter(Boolean).length;
   const contentWords = (input.content || '').trim().split(/\s+/).filter(Boolean).length;
-  const sourceTrusted = TRUSTED_AUTO_PUBLISH_SOURCES.some(
+  const sourceTrusted = input.sourceApprovedForAutoPublish ?? TRUSTED_AUTO_PUBLISH_SOURCES.some(
     (s) => input.sourceName.toLowerCase().includes(s.toLowerCase()),
   );
 

@@ -27,3 +27,7 @@
 - Opportunity and intent scores keep unmeasured inputs null/"unknown" with provenance in `metadata.evidence`/`meta`; refreshes upsert and never delete. Why: no fabricated demand, and a failed refresh must not wipe the backlog.
 - Search-intent recompute writes only rows whose status is pending or skipped. Why: published, running, queued and failed intents must not be reset.
 - `orchestrate-content` is manual, dry-run by default, dispatches only `new` rows, and sets status only from a generator reply that echoes the opportunity and execution ids (`_shared/opportunity-contract.ts`). Why: unverified work must end as failed/uncertain and never be retried automatically.
+- News generation in `fetch-and-process-feeds` runs only behind the server switches in `pilot-controls.ts` and a ledger reservation (`reserve_editorial_pilot_attempt`); limits live in `PILOT_LIMITS` and the ledger SQL together. Why: a request body or a retry must never start or repeat a paid call.
+- `source-registry.ts` is the only source contract: unregistered hosts are ignored and only primary sources with confirmed reuse terms may auto-publish. Why: secondary press and unverified rights must end in review.
+- Model prices live in `MODEL_PRICES`; a model missing there blocks generation. Why: unknown cost must fail closed.
+- Pilot articles are inserted as drafts and published only by `publish_editorial_pilot_article`, after `editorial-gate.ts` returns PUBLISH. Why: one audited path enforces the publication limits.

@@ -6,6 +6,14 @@ import { normalizeUrl } from "../_shared/semantic.ts";
 import { ingestionMode } from "./mode.ts";
 import { normalizeImageUrl } from "./image-url.ts";
 import { evaluatePublishEligibility } from "./publish-eligibility.ts";
+import { CANDIDATE_REGISTRY_JOB, candidateObservation, parsePipelineRequest, registryRequest } from "./candidate-registry.ts";
+import type { DbClient } from "../_shared/db.ts";
+import { parseRSS, type RSSItem } from "./rss-parse.ts";
+import { attemptCostCeiling, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
+import { discover, sourceKey } from "./discovery.ts";
+import { evaluateEditorialGate } from "./editorial-gate.ts";
+import { sourceForUrl } from "./source-registry.ts";
+import { evidenceFromHtml } from "./source-evidence.ts";
 
 
 const corsHeaders = {
@@ -20,16 +28,6 @@ interface RSSFeed {
   active: boolean;
 }
 
-interface RSSItem {
-  title: string;
-  link: string;
-  description: string;
-  pubDate: string;
-  content?: string;
-  imageUrl?: string;
-  feedName?: string;
-}
-
 const RATE_LIMIT = {
   maxRetries: 3,
   baseDelayMs: 3000,
@@ -40,6 +38,9 @@ const RATE_LIMIT = {
 };
 
 const PRE_AI_THRESHOLD = 0.55;
+// Upper bound on the generation prompt (instructions + up to 6000 characters of evidence).
+const PROMPT_CHARS_CEILING = 12000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // Source authority tiers
 const TIER_1_SOURCES = ['Reuters', 'AP News', 'CNBC', 'CoinDesk', 'TechCrunch', 'Digi.no', 'Teknisk Ukeblad', 'The Block', 'Bloomberg'];
@@ -61,7 +62,7 @@ const MARKETRENDS_CATEGORIES = [
   'bank', 'fintech', 'defi', 'nft', 'regulation', 'innovation'
 ];
 
-function calculatePreAIScore(item: RSSItem, feedName: string): number {
+function calculatePreAIScore(item: RSSItem, feedName: string, now = Date.now()): number {
   let score = 0;
   const titleLower = (item.title || '').toLowerCase();
   const descLower = (item.description || '').toLowerCase();
@@ -92,7 +93,7 @@ function calculatePreAIScore(item: RSSItem, feedName: string): number {
   if (item.pubDate) {
     try {
       const pubTime = new Date(item.pubDate).getTime();
-      const hoursAgo = (Date.now() - pubTime) / (1000 * 60 * 60);
+      const hoursAgo = (now - pubTime) / (1000 * 60 * 60);
       if (hoursAgo < 6) score += 0.10;
       else if (hoursAgo < 24) score += 0.05;
       else if (hoursAgo > 72) score -= 0.10;
@@ -125,31 +126,12 @@ function calculateBackupScore(article: {
   return Math.min(score, 1.0);
 }
 
-function parseRSS(xmlText: string, maxItems: number = 5): RSSItem[] {
-  const items: RSSItem[] = [];
-  const itemRegex = /<(?:item|entry)>([\s\S]*?)<\/(?:item|entry)>/gi;
-  const matches = [...xmlText.matchAll(itemRegex)];
-
-  for (const match of matches.slice(0, maxItems)) {
-    const x = match[1];
-    const title = x.match(/<title(?:[^>]*)>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() || '';
-    const link = x.match(/<link(?:[^>]*)>([\s\S]*?)<\/link>/i)?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() ||
-                 x.match(/<link[^>]*href="([^"]+)"/i)?.[1] || '';
-    const description = x.match(/<description(?:[^>]*)>([\s\S]*?)<\/description>/i)?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() || '';
-    const content = x.match(/<content:encoded(?:[^>]*)>([\s\S]*?)<\/content:encoded>/i)?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() || '';
-    const pubDate = x.match(/<pubDate(?:[^>]*)>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim() ||
-                    x.match(/<published(?:[^>]*)>([\s\S]*?)<\/published>/i)?.[1]?.trim() || '';
-    const imageUrl = x.match(/<media:content[^>]*url="([^"]+)"/i)?.[1] ||
-                     x.match(/<enclosure[^>]*url="([^"]+)"/i)?.[1] ||
-                     x.match(/<image>[\s\S]*?<url>([^<]+)<\/url>/i)?.[1] || '';
-
-    if (title && link) items.push({ title, link, description, pubDate, content, imageUrl: normalizeImageUrl(imageUrl) ?? undefined });
-  }
-  return items;
-}
-
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function sourceEvidenceText(item: RSSItem): string {
+  return stripHtml(item.content || item.description || '');
 }
 
 function generateSlug(title: string): string {
@@ -162,7 +144,7 @@ async function processArticleWithAI(item: RSSItem, sourceName: string): Promise<
   const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
   if (!LOVABLE_API_KEY) return null;
 
-  const cleanContent = stripHtml(item.content || item.description || '');
+  const cleanContent = sourceEvidenceText(item);
 
   const systemPrompt = `Du er redaksjonen i Marketrends.no – en norsk, uavhengig fagpublikasjon innen finans, fintech, teknologi og investeringer. Skriv som en nøktern, objektiv finansjournalist.
 
@@ -197,13 +179,15 @@ INNHOLD: ${cleanContent.substring(0, 6000)}
 
 Gi ai_quality_score (0.0-1.0) basert på faglig verdi, norsk relevans og redaksjonell kvalitet.`;
 
-  for (let retry = 0; retry < RATE_LIMIT.maxRetries; retry++) {
+  // One provider call per attempt: the pilot never retries.
+  for (let retry = 0; retry < PILOT_LIMITS.maxProviderCallsPerAttempt; retry++) {
     try {
       const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
         method: "POST",
         headers: { "Authorization": `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-lite",
+          model: PILOT_MODELS.generation,
+          max_tokens: PILOT_LIMITS.maxOutputTokens,
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt }
@@ -212,9 +196,8 @@ Gi ai_quality_score (0.0-1.0) basert på faglig verdi, norsk relevans og redaksj
       });
 
       if (response.status === 429) {
-        console.log(`Rate limited (429), retry ${retry + 1}...`);
-        await sleep(getBackoffDelay(retry));
-        continue;
+        console.log("Rate limited (429); not retried");
+        return null;
       }
 
       if (response.status === 402) {
@@ -224,7 +207,6 @@ Gi ai_quality_score (0.0-1.0) basert på faglig verdi, norsk relevans og redaksj
 
       if (!response.ok) {
         console.error(`AI error: ${response.status}`);
-        if (response.status >= 500) { await sleep(getBackoffDelay(retry)); continue; }
         return null;
       }
 
@@ -249,11 +231,11 @@ Gi ai_quality_score (0.0-1.0) basert på faglig verdi, norsk relevans og redaksj
         }
         if (qualityScore !== null) qualityScore = Math.max(0, Math.min(1, qualityScore));
         parsed.ai_quality_score = qualityScore;
+        parsed._usage = data.usage ?? null;
         return parsed;
       } catch { return null; }
     } catch (error) {
       console.error("AI processing error:", error);
-      if (retry < RATE_LIMIT.maxRetries - 1) await sleep(getBackoffDelay(retry));
     }
   }
   return null;
@@ -281,12 +263,43 @@ serve(async (req) => {
     });
   }
   const supabase = auth.supabase;
-  const body = await req.json().catch(() => ({}));
-  const { dryRun, fetchOnly, autoPublish } = ingestionMode(body ?? {});
-  const lovableKey = Deno.env.get('LOVABLE_API_KEY') ?? '';
+  const pipelineDb = supabase as unknown as DbClient;
+  const body = parsePipelineRequest(await req.text().catch(() => null));
+  if (!body) {
+    return new Response(JSON.stringify({ error: 'invalid_pipeline_request' }), {
+      status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  const { dryRun, fetchOnly, autoPublish: autoPublishRequested } = ingestionMode(body);
+  // Three separate server-side switches, all off by default. The request can ask
+  // for less than the server allows, never for more.
+  const switches = pilotSwitches();
+  const { registryOnly, error: modeError } = registryRequest(body, auth.actor, switches.discovery);
+  if (modeError) {
+    return new Response(JSON.stringify({ error: modeError }), {
+      status: modeError === 'registry_requires_admin' ? 403 : 400,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
 
-  // Exclusive lock: never let two ingest runs overlap.
-  const runId = dryRun ? null : await startRun(supabase, 'fetch-and-process-feeds', 20);
+  const generationRequested = !dryRun && !fetchOnly && !registryOnly;
+  if (generationRequested && !switches.generation) {
+    return new Response(JSON.stringify({
+      ok: false, generation_disabled: true, ai_calls: 0,
+      error: 'AI generation is switched off on the server. dry_run and fetch_only are still available.',
+    }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  }
+  const pilotId = typeof body.pilot_id === 'string' && UUID.test(body.pilot_id) ? body.pilot_id : null;
+  if (generationRequested && !pilotId) {
+    return new Response(JSON.stringify({ ok: false, error: 'pilot_id_required', ai_calls: 0 }), {
+      status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  const autoPublish = autoPublishRequested && switches.autoPublish;
+
+  const runId = dryRun ? null : await startRun(
+    pipelineDb, registryOnly ? CANDIDATE_REGISTRY_JOB : 'fetch-and-process-feeds', 20,
+  );
   if (!dryRun && !runId) {
     return new Response(JSON.stringify({ ok: false, skipped: true, reason: 'run already in progress' }), {
       status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -303,9 +316,10 @@ serve(async (req) => {
 
 
     // Fetch active feeds, rotate by least recently fetched
-    const { data: allFeeds, error: feedsError } = await supabase
+    const feedQuery = supabase
       .from('rss_feeds').select('*').eq('active', true)
       .order('last_fetched', { ascending: true, nullsFirst: true });
+    const { data: allFeeds, error: feedsError } = await (registryOnly ? feedQuery.order('id') : feedQuery);
 
     if (feedsError) throw feedsError;
 
@@ -317,7 +331,7 @@ serve(async (req) => {
     let totalAutoPublished = 0;
 
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { count: publishedLast24hCount } = await supabase
+    const { count: publishedLast24hCount } = registryOnly ? { count: 0 } : await supabase
       .from('articles')
       .select('id', { count: 'exact', head: true })
       .eq('published', true)
@@ -330,7 +344,7 @@ serve(async (req) => {
 
     // Collect all items from all feeds first, then score and sort
     const allItems: { item: RSSItem; feedName: string; feedId: string; preScore: number }[] = [];
-    const feedChecks: { name: string; status: number | null; items: number; error?: string }[] = [];
+    const feedChecks: { name: string; status: number | null; items: number; error?: string; feed_id?: string }[] = [];
 
     for (const feed of (feeds as RSSFeed[])) {
       try {
@@ -339,13 +353,19 @@ serve(async (req) => {
           signal: AbortSignal.timeout(10000),
         });
 
-        if (dryRun || fetchOnly) {
-          const items = rssResponse.ok ? parseRSS(await rssResponse.text(), 5) : [];
-          feedChecks.push({ name: feed.name, status: rssResponse.status, items: items.length });
+        if (dryRun || fetchOnly || registryOnly) {
+          const items = rssResponse.ok ? parseRSS(await rssResponse.text(), 5, registryOnly) : [];
+          feedChecks.push({
+            name: feed.name, status: rssResponse.status, items: items.length,
+            ...(registryOnly ? { feed_id: feed.id } : {}),
+          });
           for (const item of items) {
-            allItems.push({ item, feedName: feed.name, feedId: feed.id, preScore: calculatePreAIScore(item, feed.name) });
+            allItems.push({
+              item, feedName: feed.name, feedId: feed.id,
+              preScore: calculatePreAIScore(item, feed.name, registryOnly ? startTime : undefined),
+            });
           }
-          if (!dryRun) await supabase.from('rss_feeds').update({ last_fetched: new Date().toISOString() }).eq('id', feed.id);
+          if (!dryRun && !registryOnly) await supabase.from('rss_feeds').update({ last_fetched: new Date().toISOString() }).eq('id', feed.id);
           continue;
         }
 
@@ -376,12 +396,31 @@ serve(async (req) => {
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error(`Error processing ${feed.name}: ${msg}`);
-        feedChecks.push({ name: feed.name, status: null, items: 0, error: msg });
-        if (!dryRun) {
+        feedChecks.push({
+          name: feed.name, status: null, items: 0, error: msg,
+          ...(registryOnly ? { feed_id: feed.id } : {}),
+        });
+        if (!dryRun && !registryOnly) {
           await logToSystem(supabase, 'error', 'rss_fetch', `Error: ${feed.name}: ${msg}`, null, undefined, feed.id);
           await supabase.from('rss_feeds').update({ last_fetched: new Date().toISOString() }).eq('id', feed.id);
         }
       }
+    }
+
+    if (registryOnly) {
+      const { data, error } = await supabase.rpc('record_editorial_candidate_batch', {
+        _run_id: runId,
+        _items: allItems.map(entry => candidateObservation(entry, sourceEvidenceText(entry.item))),
+      });
+      if (error || !data || typeof data !== 'object' || data.run_id !== runId) {
+        throw new Error('candidate_registry_write_unconfirmed');
+      }
+      const report = { ...data, feeds: feedChecks };
+      const failedFeeds = feedChecks.filter(feed => feed.status !== 200).length;
+      await finishRun(pipelineDb, runId, failedFeeds > 0 ? 'partial' : 'success', {
+        processed: allItems.length, failed: failedFeeds, details: report,
+      });
+      return new Response(JSON.stringify(report), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     if (dryRun || fetchOnly) {
@@ -391,19 +430,31 @@ serve(async (req) => {
         items_above_threshold: allItems.filter(i => i.preScore >= PRE_AI_THRESHOLD).length,
         ai_calls: 0, articles_created: 0, articles_auto_published: 0,
       };
-      if (runId) await finishRun(supabase, runId, feedChecks.some(f => f.status !== 200) ? 'partial' : 'success', {
+      if (runId) await finishRun(pipelineDb, runId, feedChecks.some(f => f.status !== 200) ? 'partial' : 'success', {
         processed: allItems.length, details: report,
       });
       return new Response(JSON.stringify(report), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
+    const lovableKey = Deno.env.get('LOVABLE_API_KEY') ?? '';
     // Sort by pre-AI score (highest first)
     allItems.sort((a, b) => b.preScore - a.preScore);
+    // Deterministic selection before any AI call: only qualified items from sources
+    // approved for automatic publishing are considered, strongest first.
+    const discovered = discover(allItems.map(entry => entry.item), { now: startTime });
+    const rank = new Map(discovered.filter(c => c.qualified && c.source.autoPublish).map((c, index) => [c.sourceKey, index]));
+    const keyOf = (link: string) => sourceKey(link) ?? '';
+    const discoveryScore = new Map(discovered.map(c => [c.sourceKey, c.score]));
+    const queue = allItems.filter(entry => rank.has(keyOf(entry.item.link)))
+      .sort((a, b) => (rank.get(keyOf(a.item.link)) ?? 0) - (rank.get(keyOf(b.item.link)) ?? 0));
+    const estimatedCredits = attemptCostCeiling(PROMPT_CHARS_CEILING);
+    let attempts = 0;
+    let pilotStop: string | null = null;
     console.log(`Total items collected: ${allItems.length}, processing top ${RATE_LIMIT.maxArticlesPerRun} by score`);
 
     // Process items in score order
-    for (const { item, feedName, feedId, preScore } of allItems) {
-      if (totalNew >= RATE_LIMIT.maxArticlesPerRun || creditsDepleted) break;
+    for (const { item, feedName, feedId, preScore } of queue) {
+      if (attempts >= PILOT_LIMITS.maxAttemptsPerRun || creditsDepleted || pilotStop) break;
       totalProcessed++;
 
       // Skip low-scoring items
@@ -426,24 +477,63 @@ serve(async (req) => {
       }
 
 
-      await sleep(RATE_LIMIT.aiRequestDelayMs);
+      // Evidence comes from the official source page itself, read in this run.
+      let sourceReachable = false;
+      let evidence = '';
+      try {
+        const page = await fetch(item.link, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MarketrendsBot/1.0)' },
+          signal: AbortSignal.timeout(10000),
+        });
+        sourceReachable = page.ok;
+        if (page.ok) evidence = evidenceFromHtml(await page.text(), PILOT_LIMITS.maxEvidenceChars);
+      } catch (e) { console.error('source page unavailable', e); }
+      if ([...evidence].length < 800) continue; // no evidence, no AI call
+
+      // Persistent reservation before the provider call: budget, limits, kill switch,
+      // expiry, concurrency and replay protection are enforced in the database.
+      const { data: attemptId, error: reserveError } = await supabase.rpc('reserve_editorial_pilot_attempt', {
+        _pilot_id: pilotId, _run_id: runId, _source_url: item.link, _estimated_credits: estimatedCredits,
+      });
+      if (reserveError || typeof attemptId !== 'string') {
+        pilotStop = reserveError?.message ?? 'attempt_not_reserved';
+        if (pilotStop === 'candidate_already_processed') { pilotStop = null; continue; }
+        break;
+      }
+      attempts++;
+      let usage: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+      const closeAttempt = async (status: 'failed' | 'draft' | 'review_required', articleId: string | null,
+        decision: string | null, reasons: string[]) => {
+        const promptTokens = Number.isSafeInteger(usage?.prompt_tokens) ? usage!.prompt_tokens! : null;
+        const completionTokens = Number.isSafeInteger(usage?.completion_tokens) ? usage!.completion_tokens! : null;
+        // Measured generation cost plus the worst case for the calls that follow it.
+        const measured = promptTokens !== null && completionTokens !== null && estimatedCredits !== null
+          ? worstCaseCredits([{ model: PILOT_MODELS.generation, inputTokens: Math.max(promptTokens, 1), outputTokens: completionTokens }])
+          : null;
+        const generationCeiling = worstCaseCredits([{ model: PILOT_MODELS.generation, inputTokens: PROMPT_CHARS_CEILING, outputTokens: PILOT_LIMITS.maxOutputTokens }]);
+        const actual = measured !== null && generationCeiling !== null && estimatedCredits !== null
+          ? Number((estimatedCredits - generationCeiling + measured).toFixed(6)) : null;
+        const { error } = await supabase.rpc('complete_editorial_pilot_attempt', {
+          _attempt_id: attemptId, _status: status, _prompt_tokens: promptTokens, _completion_tokens: completionTokens,
+          _actual_credits: actual, _article_id: articleId, _gate_decision: decision, _gate_reasons: reasons,
+        });
+        if (error) { pilotStop = `ledger_write_failed:${error.message}`; }
+      };
+
       console.log(`[score=${preScore.toFixed(2)}] AI processing: ${item.title.substring(0, 60)}...`);
-      const aiResult = await processArticleWithAI(item, feedName);
+      const aiResult = await processArticleWithAI({ ...item, content: evidence }, feedName);
+      usage = aiResult?._usage ?? null;
 
       // Credits depleted – stop processing, DON'T create stub articles
       if (aiResult && aiResult._status === "credits_depleted") {
         creditsDepleted = true;
+        await closeAttempt('failed', null, null, ['credits_depleted']);
         await logToSystem(supabase, 'warn', 'ai_processing', 'AI credits depleted – stopping batch');
         break;
       }
 
       if (!aiResult) {
-        consecutiveFailures++;
-        if (consecutiveFailures >= 3) {
-          console.log("Too many consecutive AI failures, cooling down 15s...");
-          await sleep(15000);
-          consecutiveFailures = 0;
-        }
+        await closeAttempt('failed', null, null, ['generation_failed']);
         continue;
       }
 
@@ -471,7 +561,7 @@ serve(async (req) => {
       let semanticAvailable = true;
       let semanticDecision = 'unique';
       try {
-        const verdict = await evaluateDuplicate(supabase, lovableKey, {
+        const verdict = await evaluateDuplicate(pipelineDb, lovableKey, {
           type: 'article',
           ref: finalSlug,
           title: aiResult.title,
@@ -486,16 +576,17 @@ serve(async (req) => {
         semanticDecision = verdict.decision;
         if (verdict.decision === 'duplicate') {
           totalSemanticDupes++;
-          await recordVerdict(supabase, {
+          await recordVerdict(pipelineDb, {
             type: 'article', ref: finalSlug, title: aiResult.title, text: '',
           }, verdict, 'blocked-at-ingest');
           await logToSystem(supabase, 'info', 'ai_processing',
             `🚫 Semantic duplicate blocked: ${aiResult.title.substring(0, 60)}`,
             { score: verdict.score, match: verdict.match });
+          await closeAttempt('failed', null, 'REJECT', ['duplicate_article']);
           continue;
         }
         if (verdict.decision === 'merge') {
-          await recordVerdict(supabase, {
+          await recordVerdict(pipelineDb, {
             type: 'article', ref: finalSlug, title: aiResult.title, text: '',
           }, verdict, 'flagged-near-duplicate');
         }
@@ -512,20 +603,53 @@ serve(async (req) => {
       const eligibility = evaluatePublishEligibility({
         qualityScore,
         scoreSource,
-        preScore,
+        // The deterministic discovery score is the pre-AI score of record.
+        preScore: discoveryScore.get(keyOf(item.link)) ?? 0,
         title: aiResult.title || '',
         metaDescription: aiResult.meta_description || null,
         content: aiResult.content || '',
         tagsLength: Array.isArray(aiResult.tags) ? aiResult.tags.length : 0,
         sourceName: feedName,
-        sourceEvidenceChars: cleanContent.length,
+        sourceApprovedForAutoPublish: sourceForUrl(item.link)?.autoPublish === true,
+        sourceEvidenceChars: evidence.length,
         semanticAvailable,
         semanticDecision,
         autoPublishEnabled: autoPublish,
         publishedLast24h,
         autoPublishedThisRun: totalAutoPublished,
       });
-      const shouldPublish = eligibility.eligible;
+
+      // V1 editorial gate: can only make the outcome stricter than the limits above.
+      const tags: string[] = Array.isArray(aiResult.tags) ? aiResult.tags.filter((t: unknown) => typeof t === 'string').slice(0, 8) : [];
+      let graphMatches = 0;
+      for (const tag of tags) {
+        const [topic, entity] = await Promise.all([
+          supabase.rpc('find_topic_by_normalized_name', { _name: tag }),
+          supabase.rpc('find_entity_by_normalized_name', { _name: tag }),
+        ]);
+        if ((topic.data ?? []).length > 0 || (entity.data ?? []).length > 0) graphMatches++;
+      }
+      const likeTitle = String(aiResult.title || '').replace(/[\\%_]/g, '\\$&');
+      const evergreen = await Promise.all(['knowledge_pages', 'guides', 'comparison_pages'].map(table =>
+        supabase.from(table).select('id', { count: 'exact', head: true }).ilike('title', likeTitle)));
+      const { data: slugRow } = await supabase.from('articles').select('id').eq('slug', finalSlug).maybeSingle();
+      const gate = evaluateEditorialGate({
+        source: sourceForUrl(item.link), sourceUrl: item.link, sourceReachable,
+        sourcePublishedAt: Number.isFinite(Date.parse(item.pubDate)) ? new Date(Date.parse(item.pubDate)).toISOString() : '',
+        evidence, title: aiResult.title || '', slug: finalSlug, slugTaken: !!slugRow,
+        metaDescription: aiResult.meta_description || '', content: aiResult.content || '',
+        archivedSources: Array.isArray(aiResult.archived_sources) ? aiResult.archived_sources : [],
+        articleType: aiResult.article_type || '', knownTopicOrEntityMatches: graphMatches,
+        semanticAvailable, semanticDecision,
+        // A failed lookup counts as a conflict (fail closed).
+        evergreenTitleConflict: evergreen.some(r => r.error || (r.count ?? 0) > 0),
+        legacyEligible: eligibility.eligible, attemptReserved: true, autoPublishSwitch: autoPublish, now: Date.now(),
+      });
+      if (gate.decision === 'REJECT') {
+        await closeAttempt('failed', null, 'REJECT', gate.reject);
+        continue;
+      }
+      let shouldPublish = false;
 
       const { data: insertedArticle, error: insertError } = await supabase
         .from('articles')
@@ -536,7 +660,7 @@ serve(async (req) => {
           article_type: aiResult.article_type || 'news',
           ai_quality_score: qualityScore, content: aiResult.content,
           source_url: item.link, source_name: feedName,
-          image_url: imageUrl, published: shouldPublish, ai_status: 'success',
+          image_url: imageUrl, published: false, ai_status: 'success',
           archived_sources: aiResult.archived_sources || [item.link],
           risk_warning: aiResult.risk_warning || null,
           embedding: embedding as any,
@@ -547,6 +671,7 @@ serve(async (req) => {
             score_source: scoreSource, pre_ai_score: preScore, run_id: runId,
             auto_publish_enabled: autoPublish,
             publish_eligibility_reasons: eligibility.reasons,
+            editorial_gate: gate, pilot_attempt_id: attemptId,
             semantic_available: semanticAvailable,
             semantic_decision: semanticDecision,
           }
@@ -554,6 +679,14 @@ serve(async (req) => {
         .select().single();
 
       if (!insertError && insertedArticle) {
+        await closeAttempt(gate.decision === 'PUBLISH' ? 'draft' : 'review_required', insertedArticle.id,
+          gate.decision, [...gate.reject, ...gate.review]);
+        if (gate.decision === 'PUBLISH' && !pilotStop) {
+          // The database publishes the draft itself, inside the 24-hour limit.
+          const { data: didPublish, error: publishError } = await supabase.rpc('publish_editorial_pilot_article', { _attempt_id: attemptId });
+          shouldPublish = !publishError && didPublish === true;
+          if (publishError) await logToSystem(supabase, 'warn', 'ai_processing', `Not published: ${publishError.message}`, null, insertedArticle.id);
+        }
         totalNew++;
         if (shouldPublish) totalAutoPublished++;
         const logMsg = shouldPublish
@@ -580,6 +713,7 @@ serve(async (req) => {
           });
         } catch (e) { console.error('enrich dispatch failed', e); }
       } else if (insertError) {
+        await closeAttempt('failed', null, gate.decision, ['article_insert_failed']);
         totalFailed++;
         console.error(`Insert error: ${insertError.message}`);
         await logToSystem(supabase, 'error', 'ai_processing', `Insert failed: ${insertError.message}`, { slug: finalSlug });
@@ -605,7 +739,7 @@ serve(async (req) => {
 
     console.log("Processing complete:", JSON.stringify(summary));
     await logToSystem(supabase, 'info', 'rss_fetch', 'Processing completed', summary);
-    if (runId) await finishRun(supabase, runId, totalFailed > 0 ? 'partial' : 'success', {
+    if (runId) await finishRun(pipelineDb, runId, totalFailed > 0 ? 'partial' : 'success', {
       processed: totalProcessed, published: totalAutoPublished, updated: totalNew,
       duplicates_blocked: totalSemanticDupes, failed: totalFailed, details: summary,
     });
@@ -616,7 +750,7 @@ serve(async (req) => {
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'Unknown error';
     console.error("Feed processing error:", error);
-    if (runId) await finishRun(supabase, runId, 'failed', { failed: totalFailed, duplicates_blocked: totalSemanticDupes }, msg);
+    if (runId) await finishRun(pipelineDb, runId, 'failed', { failed: totalFailed, duplicates_blocked: totalSemanticDupes }, msg);
     return new Response(JSON.stringify({ error: msg }), {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
