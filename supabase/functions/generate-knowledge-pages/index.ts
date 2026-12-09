@@ -5,6 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireAdmin, unauthorized } from "../_shared/admin-auth.ts";
 import { evergreenGuard, logGuard, type GuardResult, type TitleEntry } from "../_shared/evergreen-guard.ts";
 import { DbClient, errMsg } from "../_shared/db.ts";
+import { contractBody, HTTP_STATUS_FOR_OUTCOME, parseOpportunityRef, type GeneratorOutcome, type OpportunityRef } from "../_shared/opportunity-contract.ts";
 
 type TopicRow = { id: string; slug: string; name: string; description: string | null; category_hint: string | null; article_count: number };
 type FaqItem = { q: string; a: string };
@@ -50,26 +51,49 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   ) as unknown as DbClient;
 
+  let opp: OpportunityRef | null = null;
+  const reply = (outcome: GeneratorOutcome, extra: Record<string, unknown> = {}) =>
+    new Response(JSON.stringify(contractBody(opp!, outcome, extra)), {
+      status: HTTP_STATUS_FOR_OUTCOME[outcome], headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
   try {
     const body = await req.json().catch(() => ({}));
-    const limit = Math.min(Number(body.limit) || 5, 20);
 
-    const { data: topicData } = await supabase
+    // A request from orchestrate-content names one opportunity. It is then the
+    // only subject considered, at most one page is written, and the reply echoes
+    // both ids with a single outcome (see _shared/opportunity-contract.ts).
+    const parsedRef = parseOpportunityRef(body.opportunity);
+    if (parsedRef === "invalid") {
+      return new Response(JSON.stringify({ ok: false, error: "invalid opportunity reference" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    opp = parsedRef;
+    if (opp && !opp.topic_id) return reply("unsupported", { reason: "knowledge pages are generated for topics only" });
+    const limit = opp ? 1 : Math.min(Number(body.limit) || 5, 20);
+
+    let topicQuery = supabase
       .from("topics")
       .select("id, slug, name, description, category_hint, article_count")
-      .gte("article_count", 5)
+      .gte("article_count", 5);
+    if (opp?.topic_id) topicQuery = topicQuery.eq("id", opp.topic_id);
+    const { data: topicData, error: topicError } = await topicQuery
       .order("trending_score", { ascending: false })
       .limit(50);
+    if (topicError) throw new Error(`read topics: ${topicError.message}`);
     const topics = (topicData || []) as unknown as TopicRow[];
 
     if (!topics.length) {
+      if (opp) return reply("not_applicable", { reason: "topic has fewer than 5 articles or does not exist" });
       return new Response(JSON.stringify({ generated: 0, message: "No eligible topics" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const { data: existingData } = await supabase
+    const { data: existingData, error: existingError } = await supabase
       .from("knowledge_pages").select("topic_id").not("topic_id", "is", null);
+    if (existingError) throw new Error(`read knowledge_pages: ${existingError.message}`);
     const done = new Set(((existingData || []) as { topic_id: string | null }[]).map((e) => e.topic_id));
 
     const dryRun = body.dry_run === true;
@@ -89,7 +113,15 @@ Deno.serve(async (req) => {
     if (dryRun) {
       return new Response(JSON.stringify({ dry_run: true, verdicts }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
+    if (opp && !pending.length) {
+      const v = verdicts[0];
+      return reply("blocked", {
+        reason: v ? `${v.decision}: ${v.reason}` : "a knowledge page already exists for this topic",
+        decision: v?.decision ?? "SKIP_DUPLICATE",
+      });
+    }
     let generated = 0, errors = 0;
+    let lastSlug: string | null = null, lastError: string | null = null;
 
     for (const t of pending.slice(0, limit)) {
       try {
@@ -115,25 +147,36 @@ Returner JSON med feltene:
             acceptedAnswer: { "@type": "Answer", text: f.a },
           })),
         };
-        await supabase.from("knowledge_pages").upsert({
+        const { error: writeError } = await supabase.from("knowledge_pages").upsert({
           slug, title: out.title, category: t.category_hint || "kunnskap",
           topic_id: t.id, content: out.content, summary: out.summary,
           faq_json: out.faq || [], key_takeaways_json: out.key_takeaways || [],
           schema_json: schema, meta_title: out.meta_title, meta_description: out.meta_description,
           canonical_url: `https://marketrends.no/knowledge/${slug}`,
         }, { onConflict: "slug" });
+        // A page only counts as generated once the database confirmed the write.
+        if (writeError) throw new Error(`write knowledge_pages: ${writeError.message}`);
         generated++;
-        await new Promise((r) => setTimeout(r, 3000));
+        lastSlug = slug;
+        if (!opp) await new Promise((r) => setTimeout(r, 3000));
       } catch (e) {
         console.error("topic", t.slug, e);
         errors++;
+        lastError = errMsg(e);
       }
+    }
+
+    if (opp) {
+      return generated === 1 && lastSlug
+        ? reply("completed", { slug: lastSlug, generated })
+        : reply("failed", { error: lastError ?? "nothing was generated" });
     }
 
     return new Response(JSON.stringify({ generated, errors, eligible: topics.length, pending: pending.length }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
+    if (opp) return reply("failed", { error: errMsg(e) });
     return new Response(JSON.stringify({ error: errMsg(e) }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

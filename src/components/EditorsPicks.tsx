@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Award } from "lucide-react";
 import { getCategoryFallbackImage } from "@/utils/seo";
+import { discoveryLabel, discoveryNote, type RankingBasis } from "@/lib/discoveryLabels";
 
 interface PickedArticle {
   id: string;
@@ -17,11 +17,16 @@ interface PickedArticle {
 
 interface Props {
   limit?: number;
+  /** Articles already shown elsewhere on the page. */
+  excludeIds?: string[];
 }
 
-// "Editor's Picks" = most semantically central articles (most related links).
-// Stable, no extra writes. Cached per session for performance.
-export const EditorsPicks = ({ limit = 4 }: Props) => {
+// The articles with the most related-article links in the last 21 days.
+// Nobody in the newsroom picked them, so the heading describes the ranking.
+const BASIS: RankingBasis = "semantic_relations";
+
+export const EditorsPicks = ({ limit = 4, excludeIds }: Props) => {
+  const excludeKey = (excludeIds ?? []).join(",");
   const [articles, setArticles] = useState<PickedArticle[]>([]);
 
   useEffect(() => {
@@ -40,6 +45,7 @@ export const EditorsPicks = ({ limit = 4 }: Props) => {
       });
       const topIds = [...counts.entries()]
         .sort((a, b) => b[1] - a[1])
+        .filter(([id]) => !excludeKey.split(",").includes(id))
         .slice(0, limit * 3)
         .map(([id]) => id);
       if (!topIds.length) { setArticles([]); return; }
@@ -56,7 +62,7 @@ export const EditorsPicks = ({ limit = 4 }: Props) => {
       setArticles(ordered);
     })();
     return () => { cancelled = true; };
-  }, [limit]);
+  }, [limit, excludeKey]);
 
   if (!articles.length) return null;
 
@@ -67,14 +73,13 @@ export const EditorsPicks = ({ limit = 4 }: Props) => {
           className="text-xs font-bold uppercase tracking-widest flex items-center gap-2"
           style={{ fontFamily: "'Inter', sans-serif" }}
         >
-          <Award className="h-4 w-4" />
-          Redaktørens valg
+          {discoveryLabel(BASIS)}
         </h2>
         <span
           className="text-[10px] uppercase tracking-wider text-muted-foreground"
           style={{ fontFamily: "'Inter', sans-serif" }}
         >
-          Mest sentrale saker
+          {discoveryNote(BASIS)}
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-8">

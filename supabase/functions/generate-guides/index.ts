@@ -2,6 +2,7 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireAdmin, unauthorized } from "../_shared/admin-auth.ts";
+import { contractBody, HTTP_STATUS_FOR_OUTCOME, parseOpportunityRef } from "../_shared/opportunity-contract.ts";
 import { evergreenGuard, logGuard, type GuardResult, type TitleEntry } from "../_shared/evergreen-guard.ts";
 import { DbClient, errMsg } from "../_shared/db.ts";
 
@@ -62,6 +63,21 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
+
+    // This generator works from a fixed seed list and cannot write a page for a
+    // given opportunity. A targeted request is refused before anything runs, so
+    // it can never produce an unrelated page on the opportunity's behalf.
+    const opp = parseOpportunityRef(body.opportunity);
+    if (opp === "invalid") {
+      return new Response(JSON.stringify({ ok: false, error: "invalid opportunity reference" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (opp) {
+      return new Response(JSON.stringify(contractBody(opp, "unsupported", { reason: "guide generator cannot target an opportunity" })), {
+        status: HTTP_STATUS_FOR_OUTCOME.unsupported, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const limit = Math.min(Number(body.limit) || 3, 10);
 
     const dryRun = body.dry_run === true;
@@ -96,13 +112,15 @@ Returner JSON:
  "meta_description": "<=160 tegn"
 }`;
         const out = await aiJson<GuideOutput>(prompt, key);
-        await supabase.from("guides").upsert({
+        const { error: writeError } = await supabase.from("guides").upsert({
           slug: g.slug, title: g.title, category: g.category, difficulty: g.difficulty,
           content: out.content, summary: out.summary,
           steps_json: out.steps || [], faq_json: out.faq || [], resources_json: out.resources || [],
           estimated_read_time: out.estimated_read_time || 7,
           meta_title: out.meta_title, meta_description: out.meta_description,
         }, { onConflict: "slug" });
+        // A page only counts as generated once the database confirmed the write.
+        if (writeError) throw new Error(`write guides: ${writeError.message}`);
         generated++;
         await new Promise((r) => setTimeout(r, 3000));
       } catch (e) {

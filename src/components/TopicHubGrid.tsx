@@ -27,7 +27,7 @@ interface Props {
   showLatest?: boolean;
 }
 
-export const TopicHubGrid = ({ limit = 6, title = "Trending temaer", categoryHints, showLatest = true }: Props) => {
+export const TopicHubGrid = ({ limit = 6, title = "Temaer i nyhetsbildet", categoryHints, showLatest = true }: Props) => {
   const [topics, setTopics] = useState<TopicCard[]>([]);
   const [latest, setLatest] = useState<Record<string, LatestArticle | undefined>>({});
 

@@ -14,13 +14,12 @@ import { NewsFooter } from "@/components/NewsFooter";
 import { Last24Hours } from "@/components/Last24Hours";
 import { BreakingNewsBanner } from "@/components/BreakingNewsBanner";
 import { ArticleDetailView } from "@/components/ArticleDetailView";
-import { TrendingTopics } from "@/components/TrendingTopics";
 import { TopicHubGrid } from "@/components/TopicHubGrid";
 import { EditorsPicks } from "@/components/EditorsPicks";
-import { MarketPulse } from "@/components/MarketPulse";
-import { MostReadToday } from "@/components/MostReadToday";
-import { MostReadThisWeek } from "@/components/MostReadThisWeek";
 import { RecommendedForYou } from "@/components/RecommendedForYou";
+import { DeepDiveLinks } from "@/components/DeepDiveLinks";
+import { planHomepage } from "@/lib/homepagePlan";
+import { useRenderClock } from "@/lib/renderClock";
 import { SEOHead } from "@/components/SEOHead";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "./NotFound";
@@ -61,6 +60,7 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
   const [articles, setArticles] = useState<RouteArticle[]>(initialData?.articles ?? []);
   const [selectedArticle, setSelectedArticle] = useState<RouteArticle | null>(initialData?.selectedArticle ?? null);
   const [loading, setLoading] = useState(!initialData);
+  const now = useRenderClock();
 
   useEffect(() => {
     if (initialData) return;
@@ -119,12 +119,6 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
     };
   }, []);
 
-  const articlesByCategory = articles.reduce((acc, article) => {
-    if (!acc[article.category]) acc[article.category] = [];
-    acc[article.category].push(article);
-    return acc;
-  }, {} as Record<string, RouteArticle[]>);
-
   if (loading) {
     return (
       <div className="min-h-dvh bg-background">
@@ -147,33 +141,10 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
     return <NotFound />;
   }
 
-  const categories = [
-    { name: "Krypto & Trading", slug: "krypto-trading" },
-    { name: "Teknologi & AI", slug: "teknologi-ai" },
-    { name: "Finans & Marked", slug: "finans-marked" },
-    { name: "Gründer & Startups", slug: "grunder-startups" },
-    { name: "Penger & Karriere", slug: "penger-karriere" },
-    { name: "Trender & Analyse", slug: "trender-analyse" },
-    { name: "Guider & Forklart", slug: "guider-forklart" },
-  ];
-
-  const allTags = Array.from(new Set(articles.flatMap((a) => a.tags || [])));
-
-  // Deduplication
-  const heroArticles = articles.slice(0, 4);
-  const shownIds = new Set(heroArticles.map((a) => a.id));
-
-  const headlineArticles = articles.filter((a) => !shownIds.has(a.id)).slice(0, 6);
-  headlineArticles.forEach((a) => shownIds.add(a.id));
-
-  const getCategoryArticles = (catName: string, count: number) => {
-    const catArticles = (articlesByCategory[catName] || []).filter((a) => !shownIds.has(a.id));
-    const result = catArticles.slice(0, count); // never fill with other categories
-    result.forEach((a) => shownIds.add(a.id));
-    return result;
-  };
-
-  const sidebarArticles = articles.filter((a) => !shownIds.has(a.id)).slice(0, 10);
+  // Hero → latest headlines → primary categories → discovery → evergreen.
+  // The plan puts every article in at most one primary section.
+  const plan = planHomepage(articles, now);
+  const primaryIds = [...plan.hero, ...plan.headlines, ...plan.categories.flatMap((c) => c.articles)].map((a) => a.id);
 
   return (
     <div className="min-h-dvh bg-background flex flex-col">
@@ -186,46 +157,30 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
 
       <main id="main-content" className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8 py-6 md:py-10 flex-1">
         <BreakingNewsBanner />
-        <HeroSection articles={heroArticles} />
-        <MarketPulse />
-        <TrendingTopics />
-        <QuickHeadlines articles={headlineArticles} />
+        <HeroSection articles={plan.hero} />
+        <QuickHeadlines articles={plan.headlines} />
 
         {/* Main + Sidebar */}
         <div className="grid lg:grid-cols-12 gap-8 lg:gap-10">
           <div className="lg:col-span-8 space-y-12 md:space-y-16 min-w-0">
-            {categories.slice(0, 3).map((cat) => (
-              <CategoryBlock key={cat.name} category={cat.name} categorySlug={cat.slug} articles={getCategoryArticles(cat.name, 4)} />
+            {plan.categories.map((cat) => (
+              <CategoryBlock key={cat.name} category={cat.name} categorySlug={cat.slug} articles={cat.articles} />
             ))}
 
+            <Last24Hours articles={plan.last24Hours} />
             <RecommendedForYou limit={4} />
-            <TopicHubGrid limit={6} title="Trending temaer" />
-            <EditorsPicks limit={4} />
-
-            <div className="grid md:grid-cols-2 gap-8 md:gap-10">
-              <MostReadToday limit={6} />
-              <MostReadThisWeek limit={6} />
-            </div>
-
-            <Last24Hours articles={articles} />
-
-            {categories.slice(3).map((cat) => (
-              <CategoryBlock key={cat.name} category={cat.name} categorySlug={cat.slug} articles={getCategoryArticles(cat.name, 4)} />
-            ))}
-
-            <TopicHubGrid
-              limit={6}
-              title="AI & Krypto trender"
-              categoryHints={["Krypto & Trading", "Teknologi & AI"]}
-            />
+            <EditorsPicks limit={4} excludeIds={primaryIds} />
+            <TopicHubGrid limit={6} />
           </div>
 
           <aside className="lg:col-span-4 min-w-0">
             <div className="lg:sticky lg:top-24 space-y-8">
-              <NewsSidebar popularArticles={sidebarArticles} allTags={allTags} />
+              <NewsSidebar articles={plan.more} />
             </div>
           </aside>
         </div>
+
+        <DeepDiveLinks />
       </main>
 
       <NewsFooter />

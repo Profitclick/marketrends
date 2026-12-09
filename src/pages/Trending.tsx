@@ -6,8 +6,7 @@ import { MarketTicker } from "@/components/MarketTicker";
 import { LatestNewsTicker } from "@/components/LatestNewsTicker";
 import { NewsFooter } from "@/components/NewsFooter";
 import { SEOHead } from "@/components/SEOHead";
-import { MostReadToday } from "@/components/MostReadToday";
-import { MostReadThisWeek } from "@/components/MostReadThisWeek";
+import { CentralStories } from "@/components/CentralStories";
 import { Flame, TrendingUp, Activity, Zap, Coins, Cpu } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { nb } from "date-fns/locale";
@@ -148,7 +147,7 @@ const Trending = () => {
     <div className="min-h-dvh bg-background">
       <SEOHead
         title="Trending nå – Hva beveger markedet i dag?"
-        description="Sanntidsoversikt over de mest leste artiklene, raskest voksende temaene og mest omtalte aktørene innen finans, krypto, AI og teknologi i Norge."
+        description="Oversikt over ferske saker, temaer i vekst og mest omtalte aktører innen finans, krypto, AI og teknologi i Norge."
         canonicalUrl={`${BASE}/trending`}
         ogType="website"
       />
@@ -159,12 +158,8 @@ const Trending = () => {
       <main className="max-w-[1200px] mx-auto px-4 py-10">
         <header className="mb-10 pb-6 border-b-2 border-foreground">
           <div className="flex items-center gap-2 mb-3" style={{ fontFamily: "'Inter', sans-serif" }}>
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-destructive opacity-60" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-destructive" />
-            </span>
             <span className="text-[11px] font-bold uppercase tracking-widest text-destructive">
-              Live · Markedspuls
+              Markedspuls
             </span>
           </div>
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif font-bold leading-[1.05] mb-3">
@@ -172,7 +167,7 @@ const Trending = () => {
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl leading-relaxed">
             Hva er det norske finans- og teknologi-Norge snakker om akkurat nå?
-            Sanntidsoversikt over de varmeste sakene, raskest voksende temaene og mest omtalte aktørene.
+            Oversikt over ferske saker, temaer i vekst og mest omtalte aktører.
           </p>
         </header>
 
@@ -248,16 +243,16 @@ const Trending = () => {
               style={{ fontFamily: "'Inter', sans-serif" }}
             >
               <TrendingUp className="h-4 w-4" />
-              Fastest growing temaer
+              Raskest voksende temaer
             </h2>
             <TopicList rows={growingTopics} metric="velocity" />
           </div>
         </section>
 
-        {/* Most read */}
-        <section className="grid md:grid-cols-2 gap-x-10 gap-y-10 mb-14">
-          <MostReadToday limit={6} />
-          <MostReadThisWeek limit={6} />
+        {/* Most connected stories; each list hides itself when empty */}
+        <section className="grid gap-x-10 gap-y-10 md:grid-flow-col md:auto-cols-fr empty:hidden mb-14">
+          <CentralStories limit={6} window="day" />
+          <CentralStories limit={6} window="week" />
         </section>
 
         {/* Trending entities */}

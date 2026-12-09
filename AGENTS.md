@@ -21,3 +21,9 @@
 
 - Public routes outside DB hubs (`PUBLIC_STATIC`, published intents) are in sitemap-pages and prerendered; non-indexable variants are prerendered with their React canonical. Why: unknown paths get homepage HTML.
 - Mutating/unpublished-data SECURITY DEFINER functions: EXECUTE for service_role only. Why: they bypass RLS.
+- Headings on ranked public lists come from `src/lib/discoveryLabels.ts`; a readership label needs a table registered in `MEASURED_READERSHIP_SOURCES`. Why: a heading may only claim what its ranking measures.
+- Primary homepage sections take their articles from `planHomepage()` in `src/lib/homepagePlan.ts`. Why: one place guarantees an article appears once.
+- Edge-function database calls in the growth engines go through `_shared/must.ts` (`must`, `mustOk`, `fetchAllPages`). Why: a failed query must stop the run, never read as "no rows".
+- Opportunity and intent scores keep unmeasured inputs null/"unknown" with provenance in `metadata.evidence`/`meta`; refreshes upsert and never delete. Why: no fabricated demand, and a failed refresh must not wipe the backlog.
+- Search-intent recompute writes only rows whose status is pending or skipped. Why: published, running, queued and failed intents must not be reset.
+- `orchestrate-content` is manual, dry-run by default, dispatches only `new` rows, and sets status only from a generator reply that echoes the opportunity and execution ids (`_shared/opportunity-contract.ts`). Why: unverified work must end as failed/uncertain and never be retried automatically.

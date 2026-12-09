@@ -6,20 +6,58 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Compass, Zap, TrendingUp, AlertTriangle, RefreshCw, Play, X } from "lucide-react";
 
+type Evidence = { basis?: string; note?: string; [key: string]: unknown };
+
 interface Opportunity {
   id: string;
   keyword: string | null;
   category: string | null;
   source: string | null;
   recommended_content_type: string | null;
-  opportunity_score: number;
-  search_demand_score: number;
-  commercial_score: number;
-  competition_score: number;
-  momentum_score: number;
-  coverage_score: number;
+  opportunity_score: number | null;
+  search_demand_score: number | null;
+  commercial_score: number | null;
+  competition_score: number | null;
+  momentum_score: number | null;
+  coverage_score: number | null;
   status: string;
+  metadata: {
+    evidence?: Record<string, Evidence | string | undefined>;
+    score?: { evidence_level?: string };
+    execution?: { id?: string; state?: string; reason?: string; slug?: string | null };
+  } | null;
 }
+
+// How each number was obtained. Shown next to every opportunity so a score is
+// never read as more than it is.
+const BASIS_LABEL: Record<string, string> = {
+  measured_first_party: "Målt (egen GSC)",
+  external_estimate: "Eksternt estimat",
+  internal_signal: "Internt signal",
+  editorial_prior: "Redaksjonell antakelse",
+  unknown: "Ukjent",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  new: "Ny",
+  dispatching: "Sendt – resultat ikke bekreftet",
+  in_progress: "Akseptert av generator",
+  done: "Fullført",
+  blocked: "Stoppet av duplikatkontroll",
+  failed: "Feilet",
+  uncertain: "Usikkert – krever manuell kontroll",
+  dismissed: "Avvist",
+};
+
+const evidenceOf = (o: Opportunity, key: string): Evidence | null => {
+  const v = o.metadata?.evidence?.[key];
+  return v && typeof v === "object" ? v : null;
+};
+const basisOf = (o: Opportunity, key: string) => evidenceOf(o, key)?.basis ?? "unknown";
+const impressionsOf = (o: Opportunity) => {
+  const v = evidenceOf(o, "first_party_visibility");
+  return v?.basis === "measured_first_party" && typeof v["impressions_28d"] === "number" ? v["impressions_28d"] : null;
+};
 
 const scoreColor = (n: number) =>
   n >= 70 ? "bg-emerald-100 text-emerald-800"
@@ -50,18 +88,28 @@ export const OpportunityCenter = () => {
     toast.info("Beregner muligheter...");
     const { data, error } = await supabase.functions.invoke("compute-opportunities");
     setComputing(false);
-    if (error) return toast.error(error.message);
+    if (error || (data as any)?.ok === false) return toast.error(error?.message ?? (data as any)?.error ?? "Beregningen feilet");
     toast.success(`Beregnet ${(data as any)?.opportunities ?? 0} muligheter`);
     load();
   };
 
-  const orchestrate = async () => {
+  // Dry run by default: shows what would be sent, writes nothing and calls no generator.
+  const orchestrate = async (execute: boolean) => {
+    if (execute && !window.confirm("Dette starter AI-generering for opptil 3 muligheter. Fortsette?")) return;
     setOrchestrating(true);
-    toast.info("Setter i gang innholdsgenerering...");
-    const { data, error } = await supabase.functions.invoke("orchestrate-content");
+    const { data, error } = await supabase.functions.invoke("orchestrate-content", { body: { dry_run: !execute } });
     setOrchestrating(false);
-    if (error) return toast.error(error.message);
-    toast.success(`Sendt ${(data as any)?.dispatched?.length ?? 0} jobber`);
+    const result = data as { ok?: boolean; error?: string; items?: { state?: string }[]; counts?: Record<string, number> } | null;
+    if (error || !result) return toast.error(error?.message ?? "Orkestreringen feilet");
+    if (result.error) return toast.error(result.error);
+    const items = result.items ?? [];
+    if (!execute) {
+      toast.info(`Forhåndsvisning: ${items.filter((i) => i.state === "planned").length} muligheter ville blitt sendt. Ingenting er endret.`);
+      return;
+    }
+    const c = result.counts ?? {};
+    const summary = `Fullført ${c["completed"] ?? 0}, stoppet ${c["blocked"] ?? 0}, feilet ${c["failed"] ?? 0}, usikre ${c["uncertain"] ?? 0}`;
+    if (result.ok) toast.success(summary); else toast.warning(summary);
     load();
   };
 
@@ -73,9 +121,12 @@ export const OpportunityCenter = () => {
   const top = items.slice(0, 12);
   const risingTopics = items.filter((i) => i.source === "topics").slice(0, 8);
   const risingEntities = items.filter((i) => i.source === "entities").slice(0, 8);
-  const highCommercial = [...items].sort((a, b) => b.commercial_score - a.commercial_score).slice(0, 8);
-  const lowCompetition = [...items].sort((a, b) => a.competition_score - b.competition_score).slice(0, 8);
-  const gaps = [...items].filter((i) => i.coverage_score < 30).slice(0, 8);
+  const highCommercial = [...items].sort((a, b) => (b.commercial_score ?? 0) - (a.commercial_score ?? 0)).slice(0, 8);
+  const measuredVisibility = items
+    .filter((i) => impressionsOf(i) !== null)
+    .sort((a, b) => (impressionsOf(b) ?? 0) - (impressionsOf(a) ?? 0))
+    .slice(0, 8);
+  const gaps = [...items].filter((i) => i.coverage_score !== null && i.coverage_score < 30).slice(0, 8);
 
   const renderRow = (o: Opportunity) => (
     <div key={o.id} className="flex items-center justify-between gap-2 py-2 border-b border-border/60 last:border-0">
@@ -84,10 +135,29 @@ export const OpportunityCenter = () => {
         <div className="flex flex-wrap gap-1.5 mt-1 text-[11px] text-muted-foreground">
           {o.category && <span>{o.category}</span>}
           {o.recommended_content_type && <span>· {o.recommended_content_type}</span>}
+          {o.status !== "new" && <span>· {STATUS_LABEL[o.status] ?? o.status}</span>}
         </div>
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[11px] text-muted-foreground">
+          <span>Søkeetterspørsel: {BASIS_LABEL[basisOf(o, "search_demand")]}</span>
+          <span>
+            · Egen synlighet: {impressionsOf(o) !== null
+              ? `${impressionsOf(o)} visninger/28 d (${BASIS_LABEL["measured_first_party"]})`
+              : BASIS_LABEL["unknown"]}
+          </span>
+          <span>· Kommersielt: {BASIS_LABEL[basisOf(o, "commercial_intent")]}</span>
+        </div>
+        {o.metadata?.execution?.reason && o.status !== "new" && (
+          <div className="mt-1 text-[11px] text-muted-foreground truncate" title={o.metadata.execution.id}>
+            {o.metadata.execution.reason}
+          </div>
+        )}
       </div>
-      <Badge className={scoreColor(o.opportunity_score)} variant="secondary">
-        {Math.round(o.opportunity_score)}
+      <Badge
+        className={scoreColor(o.opportunity_score ?? 0)}
+        variant="secondary"
+        title="Redaksjonell prioritet fra interne signaler. Ikke målt søkeetterspørsel."
+      >
+        {o.opportunity_score === null ? "–" : Math.round(o.opportunity_score)}
       </Badge>
       <Button size="sm" variant="ghost" onClick={() => dismiss(o.id)} title="Avvis">
         <X className="h-3.5 w-3.5" />
@@ -103,7 +173,8 @@ export const OpportunityCenter = () => {
             <Compass className="h-5 w-5" /> Opportunity Center
           </h2>
           <p className="text-sm text-muted-foreground">
-            Datadrevne innholdsmuligheter på tvers av tema, entiteter og kategorier.
+            Redaksjonelle prioriteringer fra interne signaler. Søkeetterspørsel, konkurranse og
+            inntekt er ukjent til en dokumentert kilde er koblet til; GSC viser kun egen synlighet.
           </p>
         </div>
         <div className="flex gap-2">
@@ -127,8 +198,11 @@ export const OpportunityCenter = () => {
           }}>
             <Compass className="h-4 w-4 mr-1" /> Lenker
           </Button>
-          <Button size="sm" variant="default" onClick={orchestrate} disabled={orchestrating}>
-            <Play className="h-4 w-4 mr-1" /> Orkestrér
+          <Button size="sm" variant="outline" onClick={() => orchestrate(false)} disabled={orchestrating}>
+            <Play className="h-4 w-4 mr-1" /> Forhåndsvis orkestrering
+          </Button>
+          <Button size="sm" variant="default" onClick={() => orchestrate(true)} disabled={orchestrating}>
+            <Play className="h-4 w-4 mr-1" /> Kjør (AI-generering)
           </Button>
         </div>
       </div>
@@ -145,20 +219,24 @@ export const OpportunityCenter = () => {
           <CardContent>{gaps.length === 0 ? <p className="text-sm text-muted-foreground">Ingen gap funnet.</p> : gaps.map(renderRow)}</CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="text-base">Raskest stigende tema</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Tema med mest intern aktivitet</CardTitle></CardHeader>
           <CardContent>{risingTopics.map(renderRow)}</CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="text-base">Raskest stigende entiteter</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Entiteter med mest intern aktivitet</CardTitle></CardHeader>
           <CardContent>{risingEntities.map(renderRow)}</CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="text-base">Høy kommersiell intensjon</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Redaksjonell kommersiell prioritet (ikke målt)</CardTitle></CardHeader>
           <CardContent>{highCommercial.map(renderRow)}</CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="text-base">Lav konkurranse</CardTitle></CardHeader>
-          <CardContent>{lowCompetition.map(renderRow)}</CardContent>
+          <CardHeader><CardTitle className="text-base">Målt egen synlighet i søk (GSC, 28 dager)</CardTitle></CardHeader>
+          <CardContent>
+            {measuredVisibility.length === 0
+              ? <p className="text-sm text-muted-foreground">Ingen målte visninger for disse sidene ennå.</p>
+              : measuredVisibility.map(renderRow)}
+          </CardContent>
         </Card>
       </div>
     </div>
