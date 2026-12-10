@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { candidateObservation, parsePipelineRequest, registryRequest } from "./candidate-registry.ts";
+import { bindRegisteredCandidate, candidateObservation, parsePipelineRequest, registryRequest, requestedCandidateId } from "./candidate-registry.ts";
 import { runBoundedGeneration } from "./bounded-generation.ts";
 
 Deno.test("only an explicitly enabled admin can enter registry mode", () => {
@@ -173,5 +173,28 @@ Deno.test("old publication, stale evidence, unmatched sources and missing approv
       ...f.adapters, verifyEvidence: async candidate => ({ ...await f.adapters.verifyEvidence(candidate), ...patch }),
     }), Error, "generation_source_not_current");
     assertEquals(f.calls, ["inspect", "evidence:" + first]);
+  }
+});
+
+Deno.test("a generation run is bound to exactly one registered, unclaimed, qualified candidate", () => {
+  const id = "a".repeat(64);
+  const row = { id, source_key: "ssb.no/a", reason_code: "qualified", claimed_at: null };
+  const queue = [{ link: "https://www.ssb.no/b" }, { link: "https://www.ssb.no/a" }];
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/b", "ssb.no/a"], row, id), queue[1]);
+  // The strongest item of the run is not generated when it is not the registered one.
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/b", "ssb.no/c"], row, id), null);
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/a", "ssb.no/a"], row, id), null);
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/b", "ssb.no/a"], null, id), null);
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/b", "ssb.no/a"], row, "b".repeat(64)), null);
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/b", "ssb.no/a"], { ...row, reason_code: "low_score" }, id), null);
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/b", "ssb.no/a"], { ...row, claimed_at: "2026-12-10T00:00:00Z" }, id), null);
+  assertEquals(bindRegisteredCandidate(queue, [null, null], row, id), null);
+  assertEquals(bindRegisteredCandidate(queue, ["ssb.no/a"], row, id), null);
+});
+
+Deno.test("a generation request must name one well-formed candidate id", () => {
+  assertEquals(requestedCandidateId({ candidate_id: "a".repeat(64) }), "a".repeat(64));
+  for (const body of [{}, null, { candidate_id: "A".repeat(64) }, { candidate_id: "a".repeat(63) }, { candidate_id: ["a".repeat(64)] }, { candidate_ids: ["a".repeat(64)] }]) {
+    assertEquals(requestedCandidateId(body), null);
   }
 });

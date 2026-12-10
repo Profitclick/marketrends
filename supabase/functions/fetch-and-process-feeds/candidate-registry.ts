@@ -36,6 +36,26 @@ export function registryRequest(
   return { registryOnly: false };
 }
 
+/** The one registered candidate a generation request names; null when the request names none. */
+export function requestedCandidateId(body: unknown): string | null {
+  const id = body && typeof body === "object" ? (body as Record<string, unknown>).candidate_id : null;
+  return typeof id === "string" && /^[0-9a-f]{64}$/.test(id) ? id : null;
+}
+
+/**
+ * Secure link between the registry and a generation run: returns the single queued entry whose
+ * database source key equals the registered candidate's, or null. Null means stop before any AI call.
+ */
+export function bindRegisteredCandidate<T>(
+  queue: readonly T[], keys: readonly (string | null)[],
+  registered: { id?: unknown; source_key?: unknown; reason_code?: unknown; claimed_at?: unknown } | null, candidateId: string,
+): T | null {
+  if (!registered || registered.id !== candidateId || registered.reason_code !== "qualified" || registered.claimed_at ||
+      typeof registered.source_key !== "string" || !registered.source_key || keys.length !== queue.length) return null;
+  const matches = queue.filter((_, index) => keys[index] === registered.source_key);
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function candidateObservation(entry: {
   feedId: string;
   preScore: number;

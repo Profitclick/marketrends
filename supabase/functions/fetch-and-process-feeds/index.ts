@@ -6,7 +6,7 @@ import { normalizeUrl } from "../_shared/semantic.ts";
 import { ingestionMode } from "./mode.ts";
 import { normalizeImageUrl } from "./image-url.ts";
 import { evaluatePublishEligibility } from "./publish-eligibility.ts";
-import { CANDIDATE_REGISTRY_JOB, candidateObservation, parsePipelineRequest, registryRequest } from "./candidate-registry.ts";
+import { bindRegisteredCandidate, CANDIDATE_REGISTRY_JOB, candidateObservation, parsePipelineRequest, registryRequest, requestedCandidateId } from "./candidate-registry.ts";
 import type { DbClient } from "../_shared/db.ts";
 import { parseRSS, type RSSItem } from "./rss-parse.ts";
 import { attemptCostCeiling, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
@@ -295,6 +295,13 @@ serve(async (req) => {
       status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
+  // Generation is bound to one candidate already stored in the registry; without it nothing starts.
+  const candidateId = requestedCandidateId(body);
+  if (generationRequested && !candidateId) {
+    return new Response(JSON.stringify({ ok: false, error: 'candidate_id_required', ai_calls: 0 }), {
+      status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
   const autoPublish = autoPublishRequested && switches.autoPublish;
 
   const runId = dryRun ? null : await startRun(
@@ -451,11 +458,33 @@ serve(async (req) => {
     const rank = new Map(discovered.filter(c => c.qualified && c.source.autoPublish && c.route === 'news').map((c, index) => [c.sourceKey, index]));
     const keyOf = (link: string) => sourceKey(link) ?? '';
     const discoveryScore = new Map(discovered.map(c => [c.sourceKey, c.score]));
-    const queue = allItems.filter(entry => rank.has(keyOf(entry.item.link)))
+    const ranked = allItems.filter(entry => rank.has(keyOf(entry.item.link)))
       .sort((a, b) => (rank.get(keyOf(a.item.link)) ?? 0) - (rank.get(keyOf(b.item.link)) ?? 0));
     const estimatedCredits = attemptCostCeiling(PROMPT_CHARS_CEILING, startTime);
     let attempts = 0;
     let pilotStop: string | null = null;
+    // Secure link: only the registered candidate named in the request may be generated, and it is
+    // claimed in the database before the source page is read. No match, no claim, no AI call.
+    const { data: registered } = await supabase.from('editorial_candidates')
+      .select('id, source_key, reason_code, claimed_at').eq('id', candidateId).maybeSingle();
+    const rankedKeys: (string | null)[] = [];
+    for (const entry of ranked) {
+      const { data: key, error: keyError } = await supabase.rpc('editorial_source_key', { _url: entry.item.link });
+      rankedKeys.push(!keyError && typeof key === 'string' ? key : null);
+    }
+    const bound = bindRegisteredCandidate(ranked, rankedKeys, registered, candidateId ?? '');
+    let queue: typeof ranked = [];
+    if (!bound) {
+      pilotStop = 'registered_candidate_not_selected';
+    } else {
+      const { data: claimed, error: claimError } = await supabase.rpc('claim_editorial_candidates', { _ids: [candidateId] });
+      if (claimError || !Array.isArray(claimed) || claimed.length !== 1 || claimed[0]?.id !== candidateId ||
+          claimed[0]?.source_key !== registered?.source_key) {
+        pilotStop = `candidate_not_claimed:${claimError?.message ?? 'unconfirmed'}`;
+      } else {
+        queue = [bound];
+      }
+    }
     console.log(`Total items collected: ${allItems.length}, processing top ${RATE_LIMIT.maxArticlesPerRun} by score`);
 
     // Process items in score order
@@ -730,6 +759,7 @@ serve(async (req) => {
       duplicates_blocked: totalSemanticDupes,
       insert_failures: totalFailed,
       credits_depleted: creditsDepleted,
+      candidate_id: candidateId, generation_attempts: attempts, pilot_stop: pilotStop,
       auto_publish_enabled: autoPublish,
       published_last_24h_at_start: publishedLast24h,
       results,

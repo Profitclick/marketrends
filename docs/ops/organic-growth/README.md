@@ -89,7 +89,9 @@ Isolated tests do not close a production blocker. Status below says what is prov
 4. Gate C – register only the source of the chosen candidate (inactive → active for that one feed), e.g. SSB.
 5. Run `sql/03-pilot-authorize.sql` with its two values changed to a budget of 0.05 credits (one attempt, worst case 0.038) and a 24-hour expiry.
 6. Set `EDITORIAL_GENERATION_ENABLED=true` only. `EDITORIAL_AUTOPUBLISH_ENABLED` stays unset, so the gate can return at most REVIEW_REQUIRED and the article is stored as a draft.
-7. One manual run by a signed-in admin without `auto_publish`. Expected: at most one provider attempt, one draft, a ledger row with reported usage.
+   Gate C stopped here on 10 Dec 2026 before any production change: version 188 generates the strongest item of the run and falls through to the next one, so the article is not tied to the registered candidate. The fix (request must carry `candidate_id`; only that claimed candidate is generated) is in the repository and is NOT deployed; it needs a reviewed redeploy of this one function.
+   6b. Set `EDITORIAL_DISCOVERY_ENABLED=true`, run `{"registry_only":true}` as admin, read the candidate id from `editorial_candidates`, confirm it is the chosen article.
+7. One manual run by a signed-in admin with `{"pilot_id":…,"candidate_id":…}` and without `auto_publish`. Expected: at most one provider attempt, one draft, a ledger row with reported usage.
 8. Unset `EDITORIAL_GENERATION_ENABLED`. Review the draft against its `processing_log.editorial_gate.assessment`. Nothing is published.
 
 Auto-publish, schedules and further sources are separate decisions after that review.
