@@ -6,14 +6,14 @@ import { normalizeUrl } from "../_shared/semantic.ts";
 import { ingestionMode } from "./mode.ts";
 import { normalizeImageUrl } from "./image-url.ts";
 import { evaluatePublishEligibility } from "./publish-eligibility.ts";
-import { bindRegisteredCandidate, CANDIDATE_REGISTRY_JOB, candidateObservation, parsePipelineRequest, registryRequest, requestedCandidateId } from "./candidate-registry.ts";
+import { bindRegisteredCandidate, CANDIDATE_REGISTRY_JOB, parsePipelineRequest, registryRequest, requestedCandidateId } from "./candidate-registry.ts";
 import type { DbClient } from "../_shared/db.ts";
 import { parseRSS, type RSSItem } from "./rss-parse.ts";
 import { attemptCostCeiling, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
 import { discover, sourceKey } from "./discovery.ts";
 import { evaluateEditorialGate } from "./editorial-gate.ts";
 import { sourceForUrl } from "./source-registry.ts";
-import { evidenceFromHtml } from "./source-evidence.ts";
+import { pilotEligible, readPrimaryEvidence, registryObservations } from "./candidate-evidence.ts";
 
 
 const corsHeaders = {
@@ -414,15 +414,28 @@ serve(async (req) => {
       }
     }
 
+    // Existing graph names (cluster seeds) document on-topic coverage; one bounded read, no AI.
+    const runDiscovery = async () => {
+      const { data: seedNodes, error: seedError } = await supabase.from('cluster_seed_nodes').select('node_name').limit(500);
+      if (seedError) throw new Error(`cluster seed lookup failed: ${seedError.message}`);
+      return discover(allItems.map(entry => entry.item), {
+        now: startTime, graphTerms: (seedNodes ?? []).map((n: { node_name: string }) => n.node_name),
+      });
+    };
+
     if (registryOnly) {
+      // Discovery alone qualifies and ranks; evidence is measured on the primary source page.
+      const batch = await registryObservations(allItems, await runDiscovery(),
+        link => readPrimaryEvidence(link, PILOT_LIMITS.maxEvidenceChars));
       const { data, error } = await supabase.rpc('record_editorial_candidate_batch', {
         _run_id: runId,
-        _items: allItems.map(entry => candidateObservation(entry, sourceEvidenceText(entry.item))),
+        _items: batch.observations,
       });
       if (error || !data || typeof data !== 'object' || data.run_id !== runId) {
         throw new Error('candidate_registry_write_unconfirmed');
       }
-      const report = { ...data, feeds: feedChecks };
+      const report = { ...data, feeds: feedChecks, candidate_evidence: batch.evidence,
+        not_selected_by_discovery: batch.not_selected_by_discovery, selected_beyond_page_limit: batch.selected_beyond_page_limit };
       const failedFeeds = feedChecks.filter(feed => feed.status !== 200).length;
       await finishRun(pipelineDb, runId, failedFeeds > 0 ? 'partial' : 'success', {
         processed: allItems.length, failed: failedFeeds, details: report,
@@ -449,13 +462,9 @@ serve(async (req) => {
     // Deterministic selection before any AI call: only qualified items from sources
     // approved for automatic publishing are considered, strongest first.
     // Existing graph names (cluster seeds) document on-topic coverage; one bounded read, no AI.
-    const { data: seedNodes, error: seedError } = await supabase.from('cluster_seed_nodes').select('node_name').limit(500);
-    if (seedError) throw new Error(`cluster seed lookup failed: ${seedError.message}`);
-    const discovered = discover(allItems.map(entry => entry.item), {
-      now: startTime, graphTerms: (seedNodes ?? []).map((n: { node_name: string }) => n.node_name),
-    });
+    const discovered = await runDiscovery();
     // Only news from sources approved for automatic publishing enters generation; other routes wait for an editor.
-    const rank = new Map(discovered.filter(c => c.qualified && c.source.autoPublish && c.route === 'news').map((c, index) => [c.sourceKey, index]));
+    const rank = new Map(discovered.filter(pilotEligible).map((c, index) => [c.sourceKey, index]));
     const keyOf = (link: string) => sourceKey(link) ?? '';
     const discoveryScore = new Map(discovered.map(c => [c.sourceKey, c.score]));
     const ranked = allItems.filter(entry => rank.has(keyOf(entry.item.link)))
@@ -488,15 +497,10 @@ serve(async (req) => {
     console.log(`Total items collected: ${allItems.length}, processing top ${RATE_LIMIT.maxArticlesPerRun} by score`);
 
     // Process items in score order
-    for (const { item, feedName, feedId, preScore } of queue) {
+    for (const { item, feedName, feedId } of queue) {
+      const preScore = discoveryScore.get(keyOf(item.link)) ?? 0; // discovery is the score of record
       if (attempts >= PILOT_LIMITS.maxAttemptsPerRun || creditsDepleted || pilotStop) break;
       totalProcessed++;
-
-      // Skip low-scoring items
-      if (preScore < PRE_AI_THRESHOLD) {
-        totalSkippedLowScore++;
-        continue;
-      }
 
       // Layer 1 — exact/normalized source URL match
       const { data: existing } = await supabase
@@ -513,17 +517,10 @@ serve(async (req) => {
 
 
       // Evidence comes from the official source page itself, read in this run.
-      let sourceReachable = false;
-      let evidence = '';
-      try {
-        const page = await fetch(item.link, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MarketrendsBot/1.0)' },
-          signal: AbortSignal.timeout(10000),
-        });
-        sourceReachable = page.ok;
-        if (page.ok) evidence = evidenceFromHtml(await page.text(), PILOT_LIMITS.maxEvidenceChars);
-      } catch (e) { console.error('source page unavailable', e); }
-      if ([...evidence].length < 800) continue; // no evidence, no AI call
+      const page = await readPrimaryEvidence(item.link, PILOT_LIMITS.maxEvidenceChars);
+      const sourceReachable = page.reason === null;
+      const evidence = page.reason === null ? page.text : '';
+      if (!sourceReachable) { pilotStop = `no_source_evidence:${page.reason}`; break; } // no evidence, no AI call
 
       // Persistent reservation before the provider call: budget, limits, kill switch,
       // expiry, concurrency and replay protection are enforced in the database.
