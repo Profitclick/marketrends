@@ -50,7 +50,7 @@ export type Figure = { value: number; unit: Unit; scaled: boolean; sentence: num
 
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 const word = (alternatives: string, flags = "iu") => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, flags);
-const plain = (text: string) => text.replace(/[#*_>`]+/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+const plain = (text: string) => text.replace(/https?:\/\/\S+/g, " ").replace(/[#*_>`]+/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 
 export function sentences(text: string): string[] {
   return plain(text).split(/\n+|(?<=[.!?:])\s+(?=[\p{Lu}"«(])/u).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -197,7 +197,13 @@ export function checkFigures(article: string, evidence: string, evidenceLang: La
   const result: FigureCheck = { verified: [], unsupported: [], unit: [], period: [], direction: [], context: [] };
   const claimSentences = sentences(article);
   const sourceSentences = sentences(evidence);
-  const sourceFigures = figures(evidence, evidenceLang);
+  // "økte om lag 15 milliarder, til om lag 208 milliarder kroner": an amount written without its
+  // currency takes the one currency the same source sentence states for its other amounts.
+  const sourceFigures = figures(evidence, evidenceLang).map((figure, _, all) => {
+    if (figure.unit !== "count" || !figure.scaled) return figure;
+    const stated = new Set(all.filter((f) => f.sentence === figure.sentence && isMoney(f.unit)).map((f) => f.unit));
+    return stated.size === 1 ? { ...figure, unit: [...stated][0] } : figure;
+  });
   const add = (list: string[], label: string) => { if (!list.includes(label)) list.push(label); };
   for (const claim of figures(article, "no", true)) {
     const matches = sourceFigures.filter((f) => sameQuantity(claim, f));
@@ -218,11 +224,16 @@ export function checkFigures(article: string, evidence: string, evidenceLang: La
       const here = sourceSentences[match.sentence] ?? "";
       const around = [sourceSentences[match.sentence - 1] ?? "", here, sourceSentences[match.sentence + 1] ?? ""].join(" ");
       const gotPeriods = periods(around);
-      const gotDirections = directions(here);
+      // The sentence with the figure decides. Only when it names no direction or no shared subject
+      // (a statistic split over sentences, an inserted definition) do its two neighbours count,
+      // and then the subject must be a shared concept, not a chance word.
+      const stated = directions(here);
+      const gotDirections = stated.size > 0 ? stated : directions(around);
       const gotSubjects = subjects(here);
+      const nearConcepts = [...subjects(around)].filter((s) => s.startsWith("#"));
       const periodOk = wantPeriods.every((p) => gotPeriods.has(p));
       const directionOk = wantDirections.every((d) => gotDirections.has(d));
-      const contextOk = [...wantSubjects].some((s) => gotSubjects.has(s));
+      const contextOk = [...wantSubjects].some((s) => gotSubjects.has(s)) || nearConcepts.some((s) => wantSubjects.has(s));
       if (periodOk && directionOk && contextOk) { passed = true; break; }
       if (!periodOk) failed.add("period");
       if (!directionOk) failed.add("direction");
@@ -289,13 +300,41 @@ export function unverifiedSensitiveClaims(article: string, evidence: string, sou
   return out;
 }
 
+/**
+ * Statements a source must carry before an article may make them: analyst views, forecasts,
+ * trends, drawn-down savings and causes. Each is checked against the source text; a cause also
+ * needs a source sentence that states a cause about the same subject.
+ */
+const CAUSE = "skyldes|skyldtes|som følge av|på grunn av|fører til|førte til|medfør\\p{L}*|bidro til|bidrar til|drevet av|trukket (?:opp|ned) av|tilskrives|forårsak\\p{L}*|because|due to|driven by|caused by|as a result of|reflecting";
+const UNDOCUMENTED: readonly { id: string; claim: RegExp; source: RegExp }[] = [
+  { id: "analyst_view", claim: word("analytiker\\p{L}*|eksperter\\p{L}*|økonomer\\p{L}*|observatører\\p{L}*|markedsaktører\\p{L}*"), source: /analytiker|ekspert|økonomer|økonomene|observatør|markedsaktør|analyst|expert|economist/i },
+  { id: "forecast", claim: word("prognose\\p{L}*|forvent\\p{L}*|ventes|ventet|anslås|spår|trolig|sannsynligvis"), source: /prognos|forvent|\bvente[st]\b|ansl[åa]|anslag|forecast|expect|project|outlook|likely/i },
+  { id: "trend", claim: word("trend\\p{L}*|tendens\\p{L}*"), source: /trend|tendens/i },
+  { id: "savings_drawdown", claim: word("oppspart\\p{L}*|sparereserve\\p{L}*|sparepenger\\p{L}*|tære\\p{L}*|tæres|buffer\\p{L}*"), source: /oppspart|sparereserve|sparepenger|tære|buffer|drawn? down|savings buffer/i },
+];
+export function undocumentedClaims(article: string, evidence: string): string[] {
+  const out: string[] = [];
+  const causal = word(CAUSE);
+  const sourceCauses = sentences(evidence).filter((s) => causal.test(s)).map((s) => subjects(s));
+  for (const sentence of sentences(article)) {
+    for (const kind of UNDOCUMENTED) {
+      if (kind.claim.test(sentence) && !kind.source.test(evidence) && !out.includes(kind.id)) out.push(kind.id);
+    }
+    if (causal.test(sentence)) {
+      const want = subjects(sentence);
+      if (!sourceCauses.some((got) => [...want].some((s) => got.has(s))) && !out.includes("cause")) out.push("cause");
+    }
+  }
+  return out;
+}
+
 function section(content: string, heading: RegExp): string {
   const parts = content.split(/^#{2,3}\s+/m);
   return parts.find((part) => heading.test(part.split("\n")[0] ?? "")) ?? "";
 }
 
 const CATEGORY: readonly [RegExp, keyof Omit<GateAssessment, "verifiedSourceEvidence" | "notMachineVerified">][] = [
-  [/^(unsupported_|figure_|unverified_sensitive_claim|legal_claim|insufficient_source_evidence|source_not_reachable)/, "unverifiedClaims"],
+  [/^(unsupported_|figure_|unverified_sensitive_claim|undocumented_claim|legal_claim|insufficient_source_evidence|source_not_reachable)/, "unverifiedClaims"],
   [/^(norwegian_context_missing|investment_advice_language|no_existing_topic|search_intent_conflict|not_a_news_article|duplicate_check_not_clean)/, "editorialJudgement"],
   [/./, "structuralValidation"],
 ];
@@ -363,6 +402,7 @@ export function evaluateEditorialGate(input: GateInput): GateResult {
   // same statement and parties in the source text. Anything less goes to an editor.
   const sensitive = unverifiedSensitiveClaims(article, input.evidence, input.source?.name ?? "");
   flag("unverified_sensitive_claim", sensitive);
+  flag("undocumented_claim", undocumentedClaims(article, input.evidence));
   if (SENSITIVE.some((kind) => kind.claim.test(plain(article))) &&
       (input.source?.kind !== "primary" || !HEDGED.test(input.content))) {
     review.push("legal_claim_needs_review");

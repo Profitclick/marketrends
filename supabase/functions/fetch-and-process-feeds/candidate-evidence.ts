@@ -63,16 +63,35 @@ export async function registryObservations(
   const eligible = discovered.filter(pilotEligible);
   const observations: ReturnType<typeof candidateObservation>[] = [];
   const evidence: { source_key: string; score: number; evidence_chars: number; reason: string | null }[] = [];
+  const pages = new Map<string, PageEvidence>(); // the text read in this run, by discovery source key
   for (const candidate of eligible.slice(0, MAX_EVIDENCE_PAGES_PER_RUN)) {
     const entry = entries.find((e) => sourceKey(e.item.link) === candidate.sourceKey);
     if (!entry) continue;
     const page = await read(entry.item.link);
+    pages.set(candidate.sourceKey, page);
     observations.push(candidateObservation({ feedId: entry.feedId, preScore: candidate.score, item: entry.item }, page.text));
     evidence.push({ source_key: candidate.sourceKey, score: candidate.score, evidence_chars: [...page.text].length, reason: page.reason });
   }
   return {
-    observations, evidence,
+    observations, evidence, pages,
     not_selected_by_discovery: entries.length - eligible.length,
     selected_beyond_page_limit: Math.max(eligible.length - MAX_EVIDENCE_PAGES_PER_RUN, 0),
   };
+}
+
+/**
+ * A scheduled pilot run names no candidate: it takes the strongest discovery-ranked entry whose
+ * registry row is qualified and unclaimed. `rows[i]` is the registry row for `ranked[i]`, or null.
+ */
+export function nextRegisteredCandidate<T>(
+  ranked: readonly T[], rows: readonly ({ id?: unknown; reason_code?: unknown; claimed_at?: unknown } | null)[],
+): { entry: T; candidateId: string } | null {
+  if (rows.length !== ranked.length) return null;
+  for (let index = 0; index < ranked.length; index++) {
+    const row = rows[index];
+    if (row && row.reason_code === "qualified" && !row.claimed_at && typeof row.id === "string" && /^[0-9a-f]{64}$/.test(row.id)) {
+      return { entry: ranked[index], candidateId: row.id };
+    }
+  }
+  return null;
 }

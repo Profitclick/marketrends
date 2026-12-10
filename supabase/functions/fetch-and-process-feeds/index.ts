@@ -13,7 +13,8 @@ import { attemptCostCeiling, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCas
 import { discover, sourceKey } from "./discovery.ts";
 import { evaluateEditorialGate } from "./editorial-gate.ts";
 import { sourceForUrl } from "./source-registry.ts";
-import { pilotEligible, readPrimaryEvidence, registryObservations } from "./candidate-evidence.ts";
+import { nextRegisteredCandidate, pilotEligible, readPrimaryEvidence, registryObservations } from "./candidate-evidence.ts";
+import { withSourceAttribution } from "./source-attribution.ts";
 
 
 const corsHeaders = {
@@ -158,6 +159,12 @@ REGLER:
 - Aldri finn på fakta, sitater, tall, årsakssammenhenger eller norsk relevans som ikke kan støttes av kilden
 - Hvis kildegrunnlaget er tynt: skriv kortere og nøkternt; kvalitetssystemet skal heller stoppe publisering enn at du fyller ut med antakelser
 - Alltid norsk kontekst eller referanse, men skill tydelig mellom kildefakta og redaksjonell konsekvensanalyse
+- Bruk bare tall som står i kildeteksten, med samme enhet, valuta, periode og retning som kilden. Ikke regn ut, avrund eller kombiner tall selv
+- Ingen trendpåstander, prognoser, forventninger eller henvisninger til analytikere, eksperter, økonomer eller markedsaktører som ikke står i kilden
+- Oppgi en årsak bare når kilden selv oppgir den, og gjengi den slik kilden gjør. Ikke legg til egne årsaksforklaringer
+- Ikke trekk slutninger kilden ikke trekker. Eksempel: lavere sparerate betyr ikke at husholdningene bruker oppsparte midler
+- Under «Bakgrunn» står bare det kilden dokumenterer. Egen forklaring av betydningen hører hjemme under «Norsk kontekst» og «Konsekvenser», uten nye tall, og formulert som redaksjonens vurdering
+- Ikke skriv kildelenke eller «Kilde:»-linje; den legges til automatisk
 
 STRUKTUR:
 1. **Ingress** – 2 setninger som oppsummerer saken objektivt
@@ -296,8 +303,16 @@ serve(async (req) => {
     });
   }
   // Generation is bound to one candidate already stored in the registry; without it nothing starts.
-  const candidateId = requestedCandidateId(body);
-  if (generationRequested && !candidateId) {
+  // A scheduled pilot run ("pilot_run": true) names none: it registers this run's candidates first
+  // and takes the strongest registered one. It needs the discovery switch as well.
+  const pilotRun = generationRequested && body.pilot_run === true;
+  let candidateId = requestedCandidateId(body);
+  if (pilotRun && (!switches.discovery || 'candidate_id' in body)) {
+    return new Response(JSON.stringify({ ok: false, error: switches.discovery ? 'invalid_pipeline_request' : 'discovery_disabled', ai_calls: 0 }), {
+      status: switches.discovery ? 400 : 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  if (generationRequested && !candidateId && !pilotRun) {
     return new Response(JSON.stringify({ ok: false, error: 'candidate_id_required', ai_calls: 0 }), {
       status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
@@ -330,7 +345,9 @@ serve(async (req) => {
 
     if (feedsError) throw feedsError;
 
-    const feeds = (allFeeds || []).slice(0, RATE_LIMIT.maxFeedsPerRun);
+    // A pilot run reads only feeds of sources approved for automatic publishing; rotation is untouched.
+    const pilotFeed = (feed: { url: string }) => { const s = sourceForUrl(feed.url); return !!s && s.kind === 'primary' && s.autoPublish; };
+    const feeds = (allFeeds || []).filter(feed => !pilotRun || pilotFeed(feed)).slice(0, RATE_LIMIT.maxFeedsPerRun);
     console.log(`Processing ${feeds.length} of ${allFeeds?.length || 0} active feeds`);
 
     let totalProcessed = 0;
@@ -376,6 +393,7 @@ serve(async (req) => {
           continue;
         }
 
+        if (pilotRun && !rssResponse.ok) { feedChecks.push({ name: feed.name, status: rssResponse.status, items: 0 }); continue; }
         if ([401, 403, 404].includes(rssResponse.status)) {
           console.warn(`⚠️ Deactivating feed ${feed.name} (HTTP ${rssResponse.status})`);
           await supabase.from('rss_feeds').update({ active: false }).eq('id', feed.id);
@@ -399,7 +417,7 @@ serve(async (req) => {
         }
 
         // Update last_fetched
-        await supabase.from('rss_feeds').update({ last_fetched: new Date().toISOString() }).eq('id', feed.id);
+        if (!pilotRun) await supabase.from('rss_feeds').update({ last_fetched: new Date().toISOString() }).eq('id', feed.id);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error(`Error processing ${feed.name}: ${msg}`);
@@ -474,22 +492,70 @@ serve(async (req) => {
     let pilotStop: string | null = null;
     // Secure link: only the registered candidate named in the request may be generated, and it is
     // claimed in the database before the source page is read. No match, no claim, no AI call.
-    const { data: registered } = await supabase.from('editorial_candidates')
-      .select('id, source_key, reason_code, claimed_at').eq('id', candidateId).maybeSingle();
     const rankedKeys: (string | null)[] = [];
     for (const entry of ranked) {
       const { data: key, error: keyError } = await supabase.rpc('editorial_source_key', { _url: entry.item.link });
       rankedKeys.push(!keyError && typeof key === 'string' ? key : null);
     }
-    const bound = bindRegisteredCandidate(ranked, rankedKeys, registered, candidateId ?? '');
+    // Scheduled pilot run: store this run's candidates in the registry (own journal run, evidence
+    // measured on the source page), then take the strongest one that is registered as qualified.
+    let pilotPages: Awaited<ReturnType<typeof registryObservations>>['pages'] | null = null;
+    let registryReport: unknown = null;
+    if (pilotRun) {
+      const registryRunId = await startRun(pipelineDb, CANDIDATE_REGISTRY_JOB, 20);
+      if (!registryRunId) pilotStop = 'registry_run_unavailable';
+      else {
+        const batch = await registryObservations(allItems, discovered, link => readPrimaryEvidence(link, PILOT_LIMITS.maxEvidenceChars));
+        const { data: recorded, error: recordError } = await supabase.rpc('record_editorial_candidate_batch', { _run_id: registryRunId, _items: batch.observations });
+        const stored = !recordError && recorded && typeof recorded === 'object' && recorded.run_id === registryRunId;
+        await finishRun(pipelineDb, registryRunId, stored ? 'success' : 'failed', { processed: batch.observations.length, details: stored ? recorded : {} });
+        if (!stored) pilotStop = 'candidate_registry_write_unconfirmed';
+        else {
+          pilotPages = batch.pages;
+          registryReport = recorded;
+          const keys = rankedKeys.filter((k): k is string => !!k);
+          const { data: rows, error: rowsError } = keys.length === 0 ? { data: [], error: null } : await supabase
+            .from('editorial_candidates').select('id, source_key, reason_code, claimed_at').in('source_key', keys);
+          const next = rowsError ? null : nextRegisteredCandidate(ranked,
+            rankedKeys.map(key => (rows ?? []).find((row: { source_key: string }) => row.source_key === key) ?? null));
+          if (next) candidateId = next.candidateId;
+          else pilotStop = rowsError ? 'candidate_registry_read_failed' : 'no_registered_candidate';
+        }
+      }
+    }
+    const { data: registered } = pilotStop ? { data: null } : await supabase.from('editorial_candidates')
+      .select('id, source_key, reason_code, claimed_at').eq('id', candidateId).maybeSingle();
+    const bound = pilotStop ? null : bindRegisteredCandidate(ranked, rankedKeys, registered, candidateId ?? '');
     let queue: typeof ranked = [];
-    if (!bound) {
+    // A scheduled run reserves before it claims: a run stopped by a limit or the budget must not
+    // use up the candidate. The evidence was read from the source page earlier in this same run.
+    let preReserved: string | null = null;
+    if (bound && pilotRun) {
+      const page = pilotPages?.get(keyOf(bound.item.link));
+      if (!page || page.reason !== null) pilotStop = `no_source_evidence:${page?.reason ?? 'not_read'}`;
+      else {
+        const { data: reservedId, error: reserveError } = await supabase.rpc('reserve_editorial_pilot_attempt', {
+          _pilot_id: pilotId, _run_id: runId, _source_url: bound.item.link, _estimated_credits: estimatedCredits,
+        });
+        if (reserveError || typeof reservedId !== 'string') pilotStop = reserveError?.message ?? 'attempt_not_reserved';
+        else preReserved = reservedId;
+      }
+    }
+    if (pilotStop) {
+      // nothing is claimed and nothing is generated
+    } else if (!bound) {
       pilotStop = 'registered_candidate_not_selected';
     } else {
       const { data: claimed, error: claimError } = await supabase.rpc('claim_editorial_candidates', { _ids: [candidateId] });
       if (claimError || !Array.isArray(claimed) || claimed.length !== 1 || claimed[0]?.id !== candidateId ||
           claimed[0]?.source_key !== registered?.source_key) {
         pilotStop = `candidate_not_claimed:${claimError?.message ?? 'unconfirmed'}`;
+        if (preReserved) {
+          await supabase.rpc('complete_editorial_pilot_attempt', {
+            _attempt_id: preReserved, _status: 'failed', _prompt_tokens: null, _completion_tokens: null,
+            _actual_credits: null, _article_id: null, _gate_decision: null, _gate_reasons: ['candidate_not_claimed'],
+          });
+        }
       } else {
         queue = [bound];
       }
@@ -517,14 +583,14 @@ serve(async (req) => {
 
 
       // Evidence comes from the official source page itself, read in this run.
-      const page = await readPrimaryEvidence(item.link, PILOT_LIMITS.maxEvidenceChars);
+      const page = pilotPages?.get(keyOf(item.link)) ?? await readPrimaryEvidence(item.link, PILOT_LIMITS.maxEvidenceChars);
       const sourceReachable = page.reason === null;
       const evidence = page.reason === null ? page.text : '';
       if (!sourceReachable) { pilotStop = `no_source_evidence:${page.reason}`; break; } // no evidence, no AI call
 
       // Persistent reservation before the provider call: budget, limits, kill switch,
       // expiry, concurrency and replay protection are enforced in the database.
-      const { data: attemptId, error: reserveError } = await supabase.rpc('reserve_editorial_pilot_attempt', {
+      const { data: attemptId, error: reserveError } = preReserved ? { data: preReserved, error: null } : await supabase.rpc('reserve_editorial_pilot_attempt', {
         _pilot_id: pilotId, _run_id: runId, _source_url: item.link, _estimated_credits: estimatedCredits,
       });
       if (reserveError || typeof attemptId !== 'string') {
@@ -570,6 +636,11 @@ serve(async (req) => {
       }
 
       consecutiveFailures = 0;
+      // The source credit and the cited source are set here from the verified URL, not by the model.
+      const creditedSource = sourceForUrl(item.link);
+      const creditedName = creditedSource?.name ?? feedName;
+      aiResult.content = withSourceAttribution(String(aiResult.content || ''), creditedName, item.link);
+      aiResult.archived_sources = [item.link];
       const finalSlug = generateSlug(aiResult.title);
       const imageUrl = normalizeImageUrl(item.imageUrl);
 
@@ -691,10 +762,10 @@ serve(async (req) => {
           tags: aiResult.tags || [], category: aiResult.category || 'Teknologi & AI',
           article_type: aiResult.article_type || 'news',
           ai_quality_score: qualityScore, content: aiResult.content,
-          source_url: item.link, source_name: feedName,
+          source_url: item.link, source_name: creditedName,
           // Images are never taken from the source: its reuse terms do not cover them.
           image_url: null, published: false, ai_status: 'success',
-          archived_sources: aiResult.archived_sources || [item.link],
+          archived_sources: [item.link],
           risk_warning: aiResult.risk_warning || null,
           embedding: embedding as any,
           embedded_at: embedding ? new Date().toISOString() : null,
@@ -757,6 +828,7 @@ serve(async (req) => {
       insert_failures: totalFailed,
       credits_depleted: creditsDepleted,
       candidate_id: candidateId, generation_attempts: attempts, pilot_stop: pilotStop,
+      pilot_run: pilotRun, candidate_registry: registryReport,
       auto_publish_enabled: autoPublish,
       published_last_24h_at_start: publishedLast24h,
       results,
