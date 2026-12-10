@@ -854,6 +854,200 @@ export type Database = {
         }
         Relationships: []
       }
+      editorial_candidate_observations: {
+        Row: {
+          candidate_id: string
+          evidence_chars: number | null
+          feed_id: string
+          feed_name: string
+          observed_at: string
+          occurrences: number
+          pre_score: number | null
+          published_at: string | null
+          reason_code: string
+          run_id: string
+          title: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          candidate_id: string
+          evidence_chars?: number | null
+          feed_id: string
+          feed_name: string
+          observed_at: string
+          occurrences: number
+          pre_score?: number | null
+          published_at?: string | null
+          reason_code: string
+          run_id: string
+          title?: string | null
+        }
+        Update: {
+          candidate_id?: string
+          evidence_chars?: number | null
+          feed_id?: string
+          feed_name?: string
+          observed_at?: string
+          occurrences?: number
+          pre_score?: number | null
+          published_at?: string | null
+          reason_code?: string
+          run_id?: string
+          title?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "editorial_candidate_observations_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "editorial_candidates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "editorial_candidate_observations_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "pipeline_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      editorial_candidates: {
+        Row: {
+          claimed_at: string | null
+          first_seen: string
+          id: string
+          last_seen: string
+          reason_code: string
+          source_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string | null
+          first_seen: string
+          id: string
+          last_seen: string
+          reason_code: string
+          source_key: string
+        }
+        Update: {
+          claimed_at?: string | null
+          first_seen?: string
+          id?: string
+          last_seen?: string
+          reason_code?: string
+          source_key?: string
+        }
+        Relationships: []
+      }
+      editorial_pilot: {
+        Row: {
+          authorized_at: string
+          budget_credits: number
+          expires_at: string
+          id: string
+          killed_at: string | null
+          singleton: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          authorized_at?: string
+          budget_credits: number
+          expires_at: string
+          id: string
+          killed_at?: string | null
+          singleton?: boolean
+        }
+        Update: {
+          authorized_at?: string
+          budget_credits?: number
+          expires_at?: string
+          id?: string
+          killed_at?: string | null
+          singleton?: boolean
+        }
+        Relationships: []
+      }
+      editorial_pilot_attempts: {
+        Row: {
+          actual_credits: number | null
+          article_id: string | null
+          completed_at: string | null
+          completion_tokens: number | null
+          gate_decision: string | null
+          gate_reasons: NonNullable<Json>
+          id: string
+          pilot_id: string
+          prompt_tokens: number | null
+          published_at: string | null
+          reserved_at: string
+          reserved_credits: number
+          run_id: string
+          source_key: string
+          status: string
+          withdrawn_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actual_credits?: number | null
+          article_id?: string | null
+          completed_at?: string | null
+          completion_tokens?: number | null
+          gate_decision?: string | null
+          gate_reasons?: NonNullable<Json>
+          id?: string
+          pilot_id: string
+          prompt_tokens?: number | null
+          published_at?: string | null
+          reserved_at: string
+          reserved_credits: number
+          run_id: string
+          source_key: string
+          status?: string
+          withdrawn_at?: string | null
+        }
+        Update: {
+          actual_credits?: number | null
+          article_id?: string | null
+          completed_at?: string | null
+          completion_tokens?: number | null
+          gate_decision?: string | null
+          gate_reasons?: NonNullable<Json>
+          id?: string
+          pilot_id?: string
+          prompt_tokens?: number | null
+          published_at?: string | null
+          reserved_at?: string
+          reserved_credits?: number
+          run_id?: string
+          source_key?: string
+          status?: string
+          withdrawn_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "editorial_pilot_attempts_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "editorial_pilot_attempts_pilot_id_fkey"
+            columns: ["pilot_id"]
+            isOneToOne: false
+            referencedRelation: "editorial_pilot"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "editorial_pilot_attempts_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: true
+            referencedRelation: "pipeline_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       enrichment_telemetry: {
         Row: {
           ai_calls: number
@@ -2186,6 +2380,13 @@ export type Database = {
           source: string
         }[]
       }
+      claim_editorial_candidates: {
+        Args: { _ids: string[] }
+        Returns: {
+          id: string
+          source_key: string
+        }[]
+      }
       classify_ai_required: { Args: Record<PropertyKey, never>; Returns: Json }
       classify_merge_candidates: {
         Args: Record<PropertyKey, never>
@@ -2206,6 +2407,19 @@ export type Database = {
           slug: string
           topics_represented: number
         }[]
+      }
+      complete_editorial_pilot_attempt: {
+        Args: {
+          _actual_credits: number
+          _article_id: string
+          _attempt_id: string
+          _completion_tokens: number
+          _gate_decision: string
+          _gate_reasons: Json
+          _prompt_tokens: number
+          _status: string
+        }
+        Returns: undefined
       }
       complete_pipeline_run: {
         Args: {
@@ -2229,6 +2443,7 @@ export type Database = {
       }
       deterministic_alias_pass: { Args: { _limit?: number }; Returns: Json }
       deterministic_enrich_batch: { Args: { _limit?: number }; Returns: Json }
+      editorial_source_key: { Args: { _url: string }; Returns: string }
       find_entity_by_normalized_name: {
         Args: { _name: string }
         Returns: {
@@ -2309,6 +2524,14 @@ export type Database = {
           score: number
         }[]
       }
+      prune_editorial_candidate_registry: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      publish_editorial_pilot_article: {
+        Args: { _attempt_id: string }
+        Returns: boolean
+      }
       rebuild_article_clusters: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2316,6 +2539,19 @@ export type Database = {
       recompute_enrich_priority: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      record_editorial_candidate_batch: {
+        Args: { _items: Json; _run_id: string }
+        Returns: Json
+      }
+      reserve_editorial_pilot_attempt: {
+        Args: {
+          _estimated_credits: number
+          _pilot_id: string
+          _run_id: string
+          _source_url: string
+        }
+        Returns: string
       }
       review_merge_candidates: {
         Args: Record<PropertyKey, never>
@@ -2327,6 +2563,10 @@ export type Database = {
       start_pipeline_run: {
         Args: { _job: string; _stale_minutes?: number }
         Returns: string
+      }
+      withdraw_editorial_pilot_article: {
+        Args: { _attempt_id: string }
+        Returns: boolean
       }
     }
     Enums: {

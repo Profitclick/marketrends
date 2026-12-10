@@ -113,6 +113,13 @@
       "when": 1796828765949,
       "tag": "0015_restrict_authors_read_to_admins",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796861207993,
+      "tag": "0016_organic_growth_v1_gate_a_registry_and_pilot_ledger",
+      "breakpoints": true
     }
   ]
 }
