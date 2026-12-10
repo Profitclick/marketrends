@@ -1,6 +1,14 @@
 # ORGANIC GROWTH LAUNCH – Autonomous Editorial Production V1
 
-Status 10 Dec 2026 (pre-activation remediation): built and tested in isolation. Nothing applied to production: no migration, deploy, Publish, secret, cron change, source registration, AI call or publication. **PIPELINE-02.2 and autonomous publishing remain NO-GO.**
+Status 10 Dec 2026, 00:12 UTC: **Gate A and Gate B are complete** (details in "Gate log" below). The database objects exist and are empty, and the function is deployed with every switch off. Not done: Publish, secret, cron change, source registration, pilot authorisation, AI call, article generation or publication. **PIPELINE-02.2 and autonomous publishing remain NO-GO.**
+
+## Gate log
+
+| Gate | Result | Evidence |
+|---|---|---|
+| A – schema (10 Dec 2026, about 00:06:47 UTC) | Applied | Migration `0016_organic_growth_v1_gate_a_registry_and_pilot_ledger` (journal idx 16; history row 17, hash `a5827cc2…c9f4` = SHA-256 of the file), `sql/01` + `sql/02` verbatim between two guard blocks that abort unless `lock_timeout` 3s and `statement_timeout` 15s hold in one transaction, the article baseline is 4 483 / 4 477 / 6 and no `editorial_*` object exists. Applied from `a865fc7`, recorded in commit `cb64596`. Four tables with RLS, 0 policies, 0 rows; no pilot authorised. The "NOT APPLIED" header inside `sql/02` is kept so the file stays byte-identical to the applied text. |
+| B – function (10 Dec 2026, between 00:11:04 and 00:11:17 UTC) | Deployed | `fetch-and-process-feeds` only, from `main` `cb64596`; `supabase/` is identical to the reviewed `a865fc7` (empty diff). Deployed version **188** (`…e29247bc-f5ec-499d-8fc8-f419856bcef1_188`), submitted source SHA-256 `5c88a7be…eb2d`. No `EDITORIAL_*` secret exists, so discovery, generation and auto-publish are off. Live: unauthenticated and invalid-token requests get 401. After deploy: articles 4 483 / 4 477 / 6, editorial tables 0 rows, journal 17, cron jobs 3/6/7/8 unchanged, GSC `OBSERVATION_ONLY`. 69 function tests pass. |
+| B – open checks | See hand-over | The 403 for a generation request needs an admin or scheduler caller and could not be sent from the build sandbox (no admin session; the scheduler helper is not callable from there). It is covered by code identity, the switch tests and the absent secrets. The first scheduled `fetch_only` run on version 188 is 01:00 UTC. |
 
 ## What V1 is
 
@@ -75,15 +83,14 @@ Isolated tests do not close a production blocker. Status below says what is prov
 
 ## Minimal activation plan: one draft, no publication (each step needs approval)
 
-1. Confirm a backup time, or approve a read-only export of `rss_feeds`, `source_library` and article ids.
-2. Re-check: no `editorial_*` objects, cron job 6 still `fetch_only`, no `EDITORIAL_*` secret.
-3. Deploy `fetch-and-process-feeds` only. With no switches set the hourly job behaves as today; any generation request gets 403. Verify one hourly run: zero AI calls, zero articles.
-4. Apply `sql/01` + `sql/02` as one migration through the migration tool. Creates empty tables and functions; authorises nothing. Verify objects, grants and the history entry.
-5. Register only the source of the chosen candidate (inactive → active for that one feed), e.g. SSB.
-6. Run `sql/03-pilot-authorize.sql` with its two values changed to a budget of 0.05 credits (one attempt, worst case 0.038) and a 24-hour expiry.
-7. Set `EDITORIAL_GENERATION_ENABLED=true` only. `EDITORIAL_AUTOPUBLISH_ENABLED` stays unset, so the gate can return at most REVIEW_REQUIRED and the article is stored as a draft.
-8. One manual run without `auto_publish`. Expected: at most one provider attempt, one draft, a ledger row with reported usage.
-9. Unset `EDITORIAL_GENERATION_ENABLED`. Review the draft against its `processing_log.editorial_gate.assessment`. Nothing is published.
+1. Done – backup snapshot 9 Dec 2026 00:29:12 UTC confirmed and an independent export downloaded by the owner.
+2. Done (Gate A) – `sql/01` + `sql/02` applied as one journaled migration.
+3. Done (Gate B) – `fetch-and-process-feeds` deployed alone, switches off.
+4. Gate C – register only the source of the chosen candidate (inactive → active for that one feed), e.g. SSB.
+5. Run `sql/03-pilot-authorize.sql` with its two values changed to a budget of 0.05 credits (one attempt, worst case 0.038) and a 24-hour expiry.
+6. Set `EDITORIAL_GENERATION_ENABLED=true` only. `EDITORIAL_AUTOPUBLISH_ENABLED` stays unset, so the gate can return at most REVIEW_REQUIRED and the article is stored as a draft.
+7. One manual run by a signed-in admin without `auto_publish`. Expected: at most one provider attempt, one draft, a ledger row with reported usage.
+8. Unset `EDITORIAL_GENERATION_ENABLED`. Review the draft against its `processing_log.editorial_gate.assessment`. Nothing is published.
 
 Auto-publish, schedules and further sources are separate decisions after that review.
 
@@ -91,7 +98,12 @@ Auto-publish, schedules and further sources are separate decisions after that re
 
 - Immediate: unset the switches or set the kill switch; or `killed_at` in the ledger.
 - One article: `SELECT public.withdraw_editorial_pilot_article('<attempt id>');` (back to draft; nothing is deleted).
-- Function: redeploy the version from commit `550a091`.
+- Function (isolated, no schema change, needs approval): the platform deploys the files in the working copy, so
+  1. `git rm` the files added after `550a091` in `supabase/functions/fetch-and-process-feeds/` (`AGENTS.md`, `bounded-generation.ts`, `candidate-registry.ts`, `candidate-registry_test.ts`, `discovery.ts`, `editorial-gate.ts`, `pilot-controls.ts`, `pilot_test.ts`, `rss-parse.ts`, `source-evidence.ts`, `source-registry.ts`);
+  2. `git restore --source=550a091 -- supabase/functions/fetch-and-process-feeds/index.ts supabase/functions/fetch-and-process-feeds/publish-eligibility.ts supabase/functions/fetch-and-process-feeds/publish-eligibility_test.ts` (`_shared/` is unchanged between `550a091` and `a865fc7`, so nothing else is touched);
+  3. run `deno test --allow-env supabase/functions/fetch-and-process-feeds/`, commit, and deploy **only** `fetch-and-process-feeds`;
+  4. verify a new version number, 401 without credentials, and the next hourly `fetch_only` run with zero articles.
+  The `550a091` version never reads the `editorial_*` tables, so they can stay in place, empty. No Publish is needed.
 - Sources: `active = false` (see `sql/05`).
 - Schema (destructive, separate approval): `sql/rollback.sql`.
 

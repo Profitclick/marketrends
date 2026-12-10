@@ -1,6 +1,7 @@
 # Organic Growth Launch V1
 - [x] Pilot controls, discovery, evidence, editorial gate, ledger SQL, source contract and registration package built and tested in isolation (9 Dec 2026).
-- [ ] Waits on approval: backup confirmation, function deploy, migration (sql/01+02), source registration and activation, pilot authorisation, switches, optional schedule. Order in docs/ops/organic-growth/README.md.
+- [x] Gate A (schema, migration 0016) and Gate B (function deploy, version 188) done 10 Dec 2026; switches off, nothing authorised.
+- [ ] Waits on approval (Gate C onward): source registration and activation, pilot authorisation, generation switch, optional schedule. Order in docs/ops/organic-growth/README.md.
 - [ ] Waits on confirmed reuse terms: Finanstilsynet, Regjeringen.no, ECB (registered as not approved for auto-publish).
 - [x] Pre-activation remediation (10 Dec 2026): indirect Norwegian relevance for international events, topical-relevance rename, fact check on unit/size/period/direction/subject, documented licences, priced provider calls, AI enrichment removed from the pilot path.
 - [ ] Not exercised: wired generation path end to end (needs ledger in a database and a paid call).
