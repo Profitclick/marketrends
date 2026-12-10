@@ -32,3 +32,10 @@
 - Model prices live in `MODEL_PRICES`; a model missing there blocks generation. Why: unknown cost must fail closed.
 - Pilot articles are inserted as drafts and published only by `publish_editorial_pilot_article`, after `editorial-gate.ts` returns PUBLISH. Why: one audited path enforces the publication limits.
 - More pilot rules: `supabase/functions/fetch-and-process-feeds/AGENTS.md`. Why: function-scoped.
+
+## Search quality / editorial SEO (Google QRG, 2026-12-10)
+
+- Apply [the project search-quality standard](docs/ops/organic-growth/search-quality-2026-12.md) across all six content engines. QRG is human evaluation guidance, not a ranking formula or GEO score.
+- Preserve historical dates; distinguish historic records from current-intent pages. Only actual editorial changes justify a content-update date. No year-rollover refresh or bulk archive rewrite.
+- Review misleading titles, unverified current claims, invented expertise and filler even when not demonstrably harmful. Cover supported multipart requirements on an appropriate existing canonical; never mass-create keyword variants.
+- Existing fail-closed gates, budgets, rights checks, GSC OBSERVATION_ONLY and explicit production approvals remain mandatory. This standard does not authorize activation.

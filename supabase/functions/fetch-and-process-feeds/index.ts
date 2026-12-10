@@ -152,14 +152,14 @@ async function processArticleWithAI(item: RSSItem, sourceName: string): Promise<
 REGLER:
 - Aldri direkte oversettelse. Omskriv og kontekstualiser for norske lesere.
 - Saklig, presist, forklarende språk. Ingen hype eller salgsretorikk.
-- Tittel: <70 tegn, presis og nyhetsverdig (ikke clickbait)
+- Tittel: <70 tegn, presis og nyhetsverdig. Tittel, meta og ingress må samsvare med dokumenterte fakta i brødteksten; ingen overdrivelse.
 - Meta: 140-160 tegn, faktabasert
 - Korte avsnitt (2-4 setninger)
-- Mål 500–700 ord når kildegrunnlaget faktisk støtter det
+- Bruk den lengden som trengs for å svare på leserens viktigste spørsmål. Ikke fyll ut for å nå et ordmål.
 - Aldri finn på fakta, sitater, tall, årsakssammenhenger eller norsk relevans som ikke kan støttes av kilden
 - Hvis kildegrunnlaget er tynt: skriv kortere og nøkternt; kvalitetssystemet skal heller stoppe publisering enn at du fyller ut med antakelser
-- Alltid norsk kontekst eller referanse, men skill tydelig mellom kildefakta og redaksjonell konsekvensanalyse
-- Bruk bare tall som står i kildeteksten, med samme enhet, valuta, periode og retning som kilden. Ikke regn ut, avrund eller kombiner tall selv
+- Gi hovedsvaret først, deretter relevant norsk kontekst. Skill kildefakta fra redaksjonell forklaring, og dekk bare relevante delspørsmål med dokumentert grunnlag.
+- Bruk bare tall fra kildeteksten med samme enhet, valuta, periode, retning og subjekt. Behold forbehold, skill foreløpige fra endelige tall og forslag fra vedtak. Ikke presenter historiske opplysninger som dagens status. Ikke regn ut, avrund eller kombiner tall selv.
 - Ingen trendpåstander, prognoser, forventninger eller henvisninger til analytikere, eksperter, økonomer eller markedsaktører som ikke står i kilden
 - Oppgi en årsak bare når kilden selv oppgir den, og gjengi den slik kilden gjør. Ikke legg til egne årsaksforklaringer
 - Ikke trekk slutninger kilden ikke trekker. Eksempel: lavere sparerate betyr ikke at husholdningene bruker oppsparte midler
