@@ -1,0 +1,93 @@
+// Gate D regression: the Gate C pilot draft and the SSB page it was written from (testdata/).
+// Correct amounts must verify; manipulated amounts, direction, currency, period and
+// statements the source does not carry must not.
+import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { checkFigures, evaluateEditorialGate, type GateInput, undocumentedClaims } from "./editorial-gate.ts";
+import { nextRegisteredCandidate } from "./candidate-evidence.ts";
+import { withSourceAttribution } from "./source-attribution.ts";
+import { sourceForUrl } from "./source-registry.ts";
+import { attemptCostCeiling, PILOT_LIMITS } from "./pilot-controls.ts";
+
+const load = (name: string) => JSON.parse(Deno.readTextFileSync(new URL(`./testdata/${name}`, import.meta.url)));
+const pilot = load("gate-c-ssb.json");            // the draft as generated, plus the source text
+const corrected = load("gate-c-ssb-corrected.json");
+const text = (content: string, d = corrected) => `${d.title}\n${d.metaDescription}\n${content}`;
+const change = (from: string, to: string) => {
+  assert(corrected.content.includes(from), `fixture no longer contains: ${from}`);
+  return checkFigures(text(corrected.content.replace(from, to)), pilot.evidence, "no", ["2026"]);
+};
+const clean = { unsupported: [], unit: [], period: [], direction: [], context: [] };
+
+Deno.test("Gate D: the pilot draft's 44 and 15 billion kroner now verify against the SSB text", () => {
+  const { verified, ...rest } = checkFigures(text(pilot.content, pilot), pilot.evidence, "no", ["2026"]);
+  assertEquals(rest, clean);
+  for (const label of ["44000000000 NOK", "15000000000 NOK", "208000000000 NOK", "2.8 percent", "3.4 percent"]) assert(verified.includes(label), label);
+});
+Deno.test("Gate D: the pilot draft is flagged for analyst view, trend and drawn-down savings", () => {
+  assertEquals(undocumentedClaims(text(pilot.content, pilot), pilot.evidence).sort(), ["analyst_view", "savings_drawdown", "trend"]);
+});
+Deno.test("Gate D: a changed amount is unsupported", () => {
+  assertEquals(change("om lag 44 milliarder kroner", "om lag 54 milliarder kroner").unsupported, ["54000000000 NOK"]);
+});
+Deno.test("Gate D: wrong order of magnitude and wrong currency are unit mismatches", () => {
+  assertEquals(change("om lag 44 milliarder kroner", "om lag 44 millioner kroner").unit, ["44000000 NOK"]);
+  assertEquals(change("om lag 44 milliarder kroner", "om lag 44 milliarder dollar").unit, ["44000000000 USD"]);
+  assertEquals(change("til om lag 208 milliarder kroner", "til om lag 208 milliarder euro").unit, ["208000000000 EUR"]);
+});
+Deno.test("Gate D: wrong direction is caught for both amounts", () => {
+  assertEquals(change("økte med om lag 44 milliarder", "falt med om lag 44 milliarder").direction, ["44000000000 NOK"]);
+  assert(change("økte om lag 15 milliarder kroner", "falt om lag 15 milliarder kroner").direction.includes("15000000000 NOK"));
+});
+Deno.test("Gate D: wrong quarter or year is a period mismatch", () => {
+  assertEquals(change("falt med 1,6 prosent i 3. kvartal", "falt med 1,6 prosent i 2. kvartal").period, ["1.6 percent"]);
+  assertEquals(change("falt med 1,6 prosent i 3. kvartal", "falt med 1,6 prosent i 3. kvartal 2025").period, ["1.6 percent"]);
+});
+Deno.test("Gate D: statements the source does not carry are flagged, including an invented cause", () => {
+  const add = (s: string) => undocumentedClaims(text(corrected.content.replace("### Konsekvenser", `${s}\n\n### Konsekvenser`)), pilot.evidence).sort();
+  assertEquals(add("Analytikere venter at trenden fortsetter, og husholdningene tærer på oppsparte midler."), ["analyst_view", "savings_drawdown", "trend"]);
+  assertEquals(add("Rentenivået falt på grunn av svakere kronekurs."), ["cause"]);
+});
+
+const source = sourceForUrl(pilot.sourceUrl);
+const gateInput = (content: string, over: Partial<GateInput> = {}): GateInput => ({
+  source, sourceUrl: pilot.sourceUrl, sourceReachable: true, sourcePublishedAt: pilot.sourcePublishedAt,
+  evidence: pilot.evidence, title: corrected.title, slug: corrected.slug, slugTaken: false,
+  metaDescription: corrected.metaDescription, content, archivedSources: [pilot.sourceUrl], articleType: "news",
+  knownTopicOrEntityMatches: 1, semanticAvailable: true, semanticDecision: "unique", evergreenTitleConflict: false,
+  legacyEligible: true, attemptReserved: true, autoPublishSwitch: true,
+  now: Date.parse(pilot.sourcePublishedAt) + 12 * 3_600_000, ...over,
+});
+Deno.test("Gate D: the corrected draft keeps its id and slug, stays unpublished and passes every machine check", () => {
+  assertEquals([corrected.id, corrected.slug, corrected.published], ["4208559f-a59d-4c4d-836a-71a7fb8b7f4c", "hoye-energipriser-lofter-bni-husholdningenes-sparerate-faller", false]);
+  const out = evaluateEditorialGate(gateInput(withSourceAttribution(corrected.content, source!.name, pilot.sourceUrl)));
+  assertEquals([out.reject, out.review], [[], []]);
+  assertEquals(out.assessment.unverifiedClaims, []);
+  // With the switch off, which is how the corrected draft would be handled, it can only go to review.
+  assertEquals(evaluateEditorialGate(gateInput(corrected.content, { autoPublishSwitch: false })).decision, "REVIEW_REQUIRED");
+});
+Deno.test("Gate D: the pilot draft as generated goes to review even with every switch on", () => {
+  const out = evaluateEditorialGate(gateInput(pilot.content, { title: pilot.title, metaDescription: pilot.metaDescription }));
+  assertEquals(out.decision, "REVIEW_REQUIRED");
+  assert(out.review.some((r) => r.startsWith("undocumented_claim:")));
+});
+Deno.test("Gate D: the source credit is written by code and replaces any credit the model wrote", () => {
+  const out = withSourceAttribution("Tekst.\n\n**Kilde:** en annen side (https://example.com)\nKilder: x", "Statistisk sentralbyrå", pilot.sourceUrl);
+  assertEquals(out, `Tekst.\n\nKilde: Statistisk sentralbyrå (${pilot.sourceUrl})`);
+});
+Deno.test("Gate D: a scheduled run takes the strongest registered, qualified, unclaimed candidate or nothing", () => {
+  const id = (c: string) => c.repeat(64);
+  const rows = [
+    { id: id("a"), reason_code: "qualified", claimed_at: "2026-12-10T02:40:00Z" },
+    { id: id("b"), reason_code: "insufficient_evidence", claimed_at: null },
+    null,
+    { id: id("c"), reason_code: "qualified", claimed_at: null },
+  ];
+  assertEquals(nextRegisteredCandidate(["A", "B", "X", "C"], rows), { entry: "C", candidateId: id("c") });
+  assertEquals(nextRegisteredCandidate(["A", "B", "X"], rows.slice(0, 3)), null);
+  assertEquals(nextRegisteredCandidate(["A"], rows), null); // rows and entries out of step: nothing is chosen
+});
+Deno.test("Gate D: fourteen worst-case attempts fit the 0.55 credit budget", () => {
+  // 12000 is PROMPT_CHARS_CEILING in index.ts.
+  const ceiling = attemptCostCeiling(12000, Date.parse("2026-12-11T12:00:00Z"));
+  assert(ceiling !== null && ceiling * PILOT_LIMITS.maxAttemptsPerPilot <= 0.55, String(ceiling));
+});
