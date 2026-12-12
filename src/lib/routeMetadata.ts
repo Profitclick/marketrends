@@ -1,4 +1,5 @@
-import { generateArticleSchema, getCategoryFallbackImage } from "@/utils/seo";
+import { generateArticleSchema } from "@/utils/seo";
+import { approvedArticleImage } from "@/utils/articleImages";
 
 import { CATEGORY_MAP } from "@/lib/routeData";
 import type { ClusterConfig } from "@/config/clusters";
@@ -67,7 +68,8 @@ export function articleMetadata(
 
 ): RouteSeoMetadata {
   const canonicalUrl = `${SITE_URL}/${article.slug}`;
-  const image = article.image_url || getCategoryFallbackImage(article.category, 0);
+  // Unapproved images never reach share previews or structured data; the brand image is used instead.
+  const image = approvedArticleImage(article.image_url) ?? undefined;
   const description = article.meta_description || article.title;
   const wordCount = article.content.split(/\s+/).filter((word) => word.length > 0).length;
 
@@ -158,7 +160,7 @@ export function topicMetadata(
     description,
     canonicalUrl,
     ogType: "website",
-    ogImage: topic.og_image || hero?.image_url || (hero ? getCategoryFallbackImage(hero.category, 0) : undefined),
+    ogImage: approvedArticleImage(topic.og_image) ?? approvedArticleImage(hero?.image_url) ?? undefined,
     breadcrumbs: [
       { name: "Hjem", url: SITE_URL },
       { name: "Tema", url: `${SITE_URL}/` },
@@ -223,7 +225,7 @@ export function entityMetadata(entity: EntityRouteEntity): {
       title: entity.meta_title || `${entity.name} – Nyheter, analyse og kontekst`,
       description,
       canonicalUrl,
-      ogImage: entity.og_image || undefined,
+      ogImage: approvedArticleImage(entity.og_image) ?? undefined,
       ogType: "website",
       breadcrumbs: [
         { name: "Forsiden", url: SITE_URL },

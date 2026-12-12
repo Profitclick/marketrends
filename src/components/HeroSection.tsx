@@ -1,6 +1,6 @@
 import { formatOsloDate } from "@/lib/osloDate";
 import { Link } from "react-router-dom";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 
 interface Article {
   id: string;
@@ -22,7 +22,7 @@ export const HeroSection = ({ articles }: HeroSectionProps) => {
 
   const mainArticle = articles[0];
   const secondaryArticles = articles.slice(1, 4);
-  const imageUrl = mainArticle.image_url || getCategoryFallbackImage(mainArticle.category, 0);
+  const imageUrl = cardImage(mainArticle, 0);
 
   return (
     <section className="mb-14 md:mb-16" aria-label="Toppsaker">
@@ -33,9 +33,9 @@ export const HeroSection = ({ articles }: HeroSectionProps) => {
             <div className="relative overflow-hidden rounded-[4px] aspect-[16/10] lg:aspect-[16/9] bg-muted ring-1 ring-border/60 shadow-sm">
               <img
                 src={imageUrl}
-                alt={mainArticle.title}
+                alt=""
                 loading="eager"
-                fetchPriority="high"
+                {...{ fetchpriority: "high" }}
                 decoding="async"
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
               />
@@ -60,40 +60,22 @@ export const HeroSection = ({ articles }: HeroSectionProps) => {
           </Link>
         </div>
 
-        {/* Secondary */}
+        {/* Secondary: text-led, so the lead story stays the only image in the block */}
         <div className="lg:col-span-4 flex flex-col divide-y divide-border lg:border-l lg:border-border lg:pl-6">
-          {secondaryArticles.map((article, idx) => (
-            <Link
-              key={article.id}
-              to={`/${article.slug}`}
-              className="group flex gap-4 py-5 first:pt-0 last:pb-0"
-            >
-              <div className="flex-shrink-0 w-24 sm:w-28 aspect-[4/3] overflow-hidden rounded-[4px] bg-muted ring-1 ring-border/50">
-                <img
-                  src={article.image_url || getCategoryFallbackImage(article.category, idx + 1)}
-                  alt={article.title}
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <div className="flex-1 min-w-0 flex flex-col justify-center">
-                <span
-                  className="text-[10px] font-bold uppercase tracking-widest text-destructive mb-1"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
-                >
-                  {article.category}
-                </span>
-                <h2 className="text-sm md:text-base font-bold leading-snug text-foreground line-clamp-3 group-hover:underline decoration-1 underline-offset-2">
-                  {article.title}
-                </h2>
-                <time
-                  className="text-[11px] text-muted-foreground mt-1.5 block"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
-                >
-                  {formatOsloDate(article.created_at, "d. MMM yyyy")}
-                </time>
-              </div>
+          {secondaryArticles.map((article) => (
+            <Link key={article.id} to={`/${article.slug}`} className="group block py-5 first:pt-0 last:pb-0">
+              <span className="text-[10px] font-bold font-sans uppercase tracking-widest text-destructive mb-1.5 block">
+                {article.category}
+              </span>
+              <h2 className="text-lg md:text-xl font-bold leading-snug text-foreground line-clamp-3 group-hover:underline decoration-1 underline-offset-2">
+                {article.title}
+              </h2>
+              {article.meta_description && (
+                <p className="text-sm text-muted-foreground leading-6 line-clamp-2 mt-1.5">{article.meta_description}</p>
+              )}
+              <time dateTime={article.created_at} className="text-[11px] font-sans text-muted-foreground mt-2 block">
+                {formatOsloDate(article.created_at, "d. MMM yyyy")}
+              </time>
             </Link>
           ))}
         </div>

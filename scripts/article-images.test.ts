@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolveArticleImages, type ArticleImageInput } from "../src/utils/articleImages";
+import { approvedArticleImage, cardImage, resolveArticleImages, type ArticleImageInput } from "../src/utils/articleImages";
 
 const article = (overrides: Partial<ArticleImageInput> = {}): ArticleImageInput => ({
   id: "article-1",
@@ -10,9 +10,29 @@ const article = (overrides: Partial<ArticleImageInput> = {}): ArticleImageInput 
   ...overrides,
 });
 
+describe("image rights policy", () => {
+  test("only documented illustrations are approved; a host name alone never is", () => {
+    expect(approvedArticleImage("https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&h=675&fit=crop")).toBeTruthy();
+    expect(approvedArticleImage("https://images.unsplash.com/photo-0000000000000-abcdef123456?w=1200")).toBeNull();
+    expect(approvedArticleImage("https://cdn.sanity.io/images/x/y.jpg")).toBeNull();
+    expect(approvedArticleImage("/images/local-copy.jpg")).toBeNull();
+    expect(approvedArticleImage("data:image/png;base64,AAAA")).toBeNull();
+    expect(approvedArticleImage(null)).toBeNull();
+  });
+
+  test("an unverified feed image is never shown on a card or in a deduplicated list", () => {
+    const feed = article({ image_url: "https://images.mktw.net/im-123/social" });
+    expect(cardImage(feed)).toContain("images.unsplash.com");
+    const resolved = resolveArticleImages([feed]).get("article-1");
+    expect(resolved?.usedFallback).toBe(true);
+    expect(approvedArticleImage(resolved?.src)).toBeTruthy();
+    expect(approvedArticleImage(resolved?.fallbackSrc)).toBeTruthy();
+  });
+});
+
 describe("category article images", () => {
-  test("a unique original image is always preserved", () => {
-    const original = "https://media.example.com/robot.jpg?width=900";
+  test("a documented original image is preserved", () => {
+    const original = "https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&h=675&fit=crop";
     const result = resolveArticleImages([article({ image_url: original })]).get("article-1");
 
     expect(result?.src).toBe(original);
@@ -20,7 +40,7 @@ describe("category article images", () => {
   });
 
   test("only the first card uses a duplicated original image", () => {
-    const original = "https://media.example.com/shared.jpg";
+    const original = "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=1200&h=675&fit=crop";
     const result = resolveArticleImages([
       article({ id: "first", image_url: original }),
       article({ id: "second", title: "En annen sak", image_url: original }),

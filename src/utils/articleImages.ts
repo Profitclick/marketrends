@@ -1,4 +1,4 @@
-import { getCategoryFallbackImage } from "./seo";
+import { DOCUMENTED_CATEGORY_IMAGES, getCategoryFallbackImage } from "./seo";
 
 export interface ArticleImageInput {
   id: string;
@@ -18,7 +18,7 @@ const unsplash = (id: string) =>
   `https://images.unsplash.com/${id}?w=1200&h=675&fit=crop`;
 
 // Extra documentary photography keeps large category feeds from cycling through
-// the same small fallback set. Original article photography always wins.
+// the same small fallback set.
 const SUPPLEMENTAL_IMAGES: Record<string, string[]> = {
   "Teknologi & AI": [
     "photo-1677442136019-21780ecad995",
@@ -133,6 +133,37 @@ function imageKey(value: string): string {
   }
 }
 
+let approvedKeys: Set<string> | null = null;
+
+/**
+ * The image rights policy, in one place: an image is shown publicly only when it is
+ * one of the documented, licence-cleared illustrations listed in this project.
+ * A host name is not proof of rights, so every other value of `articles.image_url`
+ * (feed images, uploads, arbitrary Unsplash links, data URLs) is rejected.
+ */
+export function approvedArticleImage(url?: string | null): string | null {
+  const value = url?.trim() ?? "";
+  if (!/^https:\/\//i.test(value)) return null;
+  if (!approvedKeys) {
+    approvedKeys = new Set(
+      [
+        ...Object.values(DOCUMENTED_CATEGORY_IMAGES).flat(),
+        ...Object.values(SUPPLEMENTAL_IMAGES).flat(),
+        ...SHARED_EDITORIAL_IMAGES,
+      ].map(imageKey),
+    );
+  }
+  return approvedKeys.has(imageKey(value)) ? value : null;
+}
+
+/** Card image: the approved article image, else a documented category illustration. */
+export function cardImage(
+  article: { category: string; image_url?: string | null },
+  index = 0,
+): string {
+  return approvedArticleImage(article.image_url) ?? getCategoryFallbackImage(article.category, index);
+}
+
 function fallbackPool(category: string): string[] {
   const pool: string[] = [];
   const seen = new Set<string>();
@@ -192,7 +223,7 @@ export function resolveArticleImages(
   const resolved = new Map<string, ResolvedArticleImage>();
 
   for (const article of articles) {
-    const original = article.image_url?.trim() || "";
+    const original = approvedArticleImage(article.image_url) ?? "";
     const originalKey = imageKey(original);
     const pool = fallbackPool(relevantCategory(article));
     let fallbackSrc = selectFallback(pool, article, new Set([...used, ...reservedFallbacks]));

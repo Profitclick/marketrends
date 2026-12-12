@@ -1,4 +1,5 @@
 import { Helmet } from "react-helmet";
+import { approvedArticleImage } from "@/utils/articleImages";
 
 type SchemaType = "article" | "knowledge" | "guide" | "comparison" | "entity" | "topic" | "cluster";
 
@@ -32,7 +33,7 @@ export const AnswerSchema = ({ type, url, name, description, data = {} }: Props)
       author: data.author ? { "@type": "Person", name: data.author } : { "@type": "Organization", name: "Marketrends" },
       publisher: { "@type": "Organization", name: "Marketrends", url: BASE },
       mainEntityOfPage: url,
-      image: data.image_url,
+      image: approvedArticleImage(data.image_url) ?? undefined,
       about: (data.topics || []).map((t: any) => ({ "@type": "Thing", name: t.name, url: `${BASE}/topic/${t.slug}` })),
       mentions: (data.entities || []).map((e: any) => ({ "@type": "Thing", name: e.name, url: `${BASE}/entity/${e.slug}` })),
       citation: (data.sources || []).map((s: any) => ({ "@type": "CreativeWork", name: s.title || s.name, url: s.url })),

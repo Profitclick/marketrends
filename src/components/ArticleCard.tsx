@@ -1,6 +1,7 @@
 import { formatOsloDate } from "@/lib/osloDate";
 import { Link } from "react-router-dom";
 import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 import { ArticleImage } from "@/components/ArticleImage";
 
 interface Article {
@@ -33,7 +34,7 @@ export const ArticleCard = ({
   imageUrl,
   fallbackImageUrl,
 }: ArticleCardProps) => {
-  const resolvedImageUrl = imageUrl || article.image_url || getCategoryFallbackImage(article.category, index);
+  const resolvedImageUrl = imageUrl || cardImage(article, index);
   const resolvedFallbackUrl = fallbackImageUrl || getCategoryFallbackImage(article.category, index + 1);
 
   return (
@@ -43,7 +44,7 @@ export const ArticleCard = ({
           <ArticleImage
             src={resolvedImageUrl}
             fallbackSrc={resolvedFallbackUrl}
-            alt={article.title}
+            alt=""
             className={`w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] ${
               size === "large" ? "aspect-[16/10]" : "aspect-[16/9]"
             }`}

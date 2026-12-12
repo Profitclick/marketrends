@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 
 interface Article {
   id: string;
@@ -67,12 +67,12 @@ export const RelatedArticles = ({ currentArticle, allArticles, variant = "sideba
         </h3>
         <div className="grid md:grid-cols-2 gap-6">
           {relatedArticles.map((article, index) => {
-            const imageUrl = article.image_url || getCategoryFallbackImage(article.category, index);
+            const imageUrl = cardImage(article, index);
             return (
               <Link key={article.id} to={`/${article.slug}`} className="group flex gap-4 pb-5 border-b border-border last:border-b-0">
                 {imageUrl && (
                   <div className="w-24 h-18 flex-shrink-0 overflow-hidden">
-                    <img src={imageUrl} alt={article.title} className="w-full h-full object-cover" loading="lazy" />
+                    <img src={imageUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
                   </div>
                 )}
                 <div className="flex-1 min-w-0">

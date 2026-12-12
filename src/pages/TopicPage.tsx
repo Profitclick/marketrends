@@ -22,7 +22,7 @@ import { DiscoveryFooter } from "@/components/DiscoveryFooter";
 import { ContextualLinks } from "@/components/ContextualLinks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Home, ChevronRight, Flame } from "lucide-react";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 import { getDisplayedTopicArticleCount } from "@/utils/topicCounts";
 
 const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
@@ -182,8 +182,8 @@ const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
             <div className="grid md:grid-cols-12 gap-6 md:gap-8">
               <div className="md:col-span-7 aspect-[16/9] overflow-hidden rounded-[4px] bg-muted">
                 <img
-                  src={hero.image_url || getCategoryFallbackImage(hero.category, 0)}
-                  alt={hero.title}
+                  src={cardImage(hero, 0)}
+                  alt=""
                   className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
                   loading="eager"
                 />

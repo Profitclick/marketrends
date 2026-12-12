@@ -32,12 +32,27 @@ const comparable = (text: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** Only http(s), mailto and same-site paths or fragments are ever turned into links. */
+const SITE_ORIGIN = "https://marketrends.no";
+
+/**
+ * Only http(s), mailto and same-site paths or fragments are ever turned into links.
+ * The decision is made on the normalised URL, never on the raw text.
+ */
 export const safeHref = (raw: string): { href: string; external: boolean } | null => {
   const value = raw.trim();
-  if (!value || /[\u0000-\u001f\s]/.test(value)) return null;
-  if (value.startsWith("#") || (value.startsWith("/") && !value.startsWith("//"))) {
-    return { href: value, external: false };
+  // Browsers read "\\" as "/", so "/\\host" and "https:\\host" would leave the site.
+  if (!value || /[\u0000-\u001f\u007f\s\\]/.test(value)) return null;
+  if (value.startsWith("#")) return { href: value, external: false };
+  if (value.startsWith("/")) {
+    if (value.startsWith("//")) return null;
+    let local: URL;
+    try {
+      local = new URL(value, SITE_ORIGIN);
+    } catch {
+      return null;
+    }
+    if (local.origin !== SITE_ORIGIN) return null;
+    return { href: `${local.pathname}${local.search}${local.hash}`, external: false };
   }
   let url: URL;
   try {
@@ -45,8 +60,9 @@ export const safeHref = (raw: string): { href: string; external: boolean } | nul
   } catch {
     return null;
   }
-  if (url.protocol === "mailto:") return { href: value, external: true };
+  if (url.protocol === "mailto:") return url.pathname.includes("@") ? { href: url.toString(), external: true } : null;
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (!/^https?:\/\/[^/]/i.test(value) || !url.hostname || url.username || url.password) return null;
   if (SITE_HOSTS.has(url.hostname.toLowerCase())) {
     return { href: `${url.pathname}${url.search}${url.hash}`, external: false };
   }
@@ -55,7 +71,8 @@ export const safeHref = (raw: string): { href: string; external: boolean } | nul
 
 const INLINE = /\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*(.+?)\*\*|\*([^*\s][^*]*?)\*|(https?:\/\/[^\s<>()[\]]+)/g;
 
-export const parseInline = (text: string): Inline[] => {
+/** `insideLink` keeps link text flat: HTML does not allow an anchor inside an anchor. */
+export const parseInline = (text: string, insideLink = false): Inline[] => {
   const out: Inline[] = [];
   const pushText = (value: string) => {
     if (value) out.push({ kind: "text", text: value });
@@ -68,16 +85,16 @@ export const parseInline = (text: string): Inline[] => {
     const [whole, label, target, strong, em, bare] = match;
     if (label !== undefined && target !== undefined) {
       const link = safeHref(target);
-      if (link) out.push({ kind: "link", ...link, children: parseInline(label) });
-      else out.push(...parseInline(label));
+      if (link && !insideLink) out.push({ kind: "link", ...link, children: parseInline(label, true) });
+      else out.push(...parseInline(label, insideLink));
     } else if (strong !== undefined) {
-      out.push({ kind: "strong", children: parseInline(strong) });
+      out.push({ kind: "strong", children: parseInline(strong, insideLink) });
     } else if (em !== undefined) {
-      out.push({ kind: "em", children: parseInline(em) });
+      out.push({ kind: "em", children: parseInline(em, insideLink) });
     } else if (bare !== undefined) {
       const trailing = bare.match(/[.,;:!?'"»]+$/)?.[0] ?? "";
       const url = trailing ? bare.slice(0, -trailing.length) : bare;
-      const link = safeHref(url);
+      const link = insideLink ? null : safeHref(url);
       if (link) out.push({ kind: "link", ...link, children: [{ kind: "text", text: url }] });
       else pushText(url);
       pushText(trailing);

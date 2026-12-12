@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 
 interface RelatedArticle {
   id: string;
@@ -71,11 +71,11 @@ export const SemanticRelatedArticles = ({ articleId, variant = "footer", limit =
       </h3>
       <div className="grid md:grid-cols-2 gap-6">
         {items.map((a, i) => {
-          const img = a.image_url || getCategoryFallbackImage(a.category, i);
+          const img = cardImage(a, i);
           return (
             <Link key={a.id} to={`/${a.slug}`} className="group flex gap-4 pb-5 border-b border-border last:border-b-0">
               <div className="w-24 h-18 flex-shrink-0 overflow-hidden">
-                <img src={img} alt={a.title} className="w-full h-full object-cover" loading="lazy" />
+                <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" />
               </div>
               <div className="flex-1 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-destructive" style={{ fontFamily: "'Inter', sans-serif" }}>

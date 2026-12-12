@@ -33,26 +33,28 @@ export const CategoryBlock = ({ category, articles, categorySlug }: CategoryBloc
           className="text-xs font-bold tracking-widest uppercase text-foreground"
           style={{ fontFamily: "'Inter', sans-serif" }}
         >
-          {category}
+          <Link to={`/kategori/${categorySlug}`} className="hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {category}
+          </Link>
         </h2>
         <Link
           to={`/kategori/${categorySlug}`}
           className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors flex items-center gap-0.5 group"
           style={{ fontFamily: "'Inter', sans-serif" }}
         >
-          Se alle
+          Se alle<span className="sr-only"> i {category}</span>
           <ChevronRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
         </Link>
       </div>
 
-      {/* Lead + grid */}
+      {/* Image-led lead, text-led follow-ups */}
       <div className="grid lg:grid-cols-3 gap-6 lg:gap-8">
         <div className="lg:col-span-1">
           <ArticleCard article={leadArticle} index={0} size="large" showIngress />
         </div>
         {gridArticles.map((article, idx) => (
           <div key={article.id} className="lg:col-span-1">
-            <ArticleCard article={article} index={idx + 1} size="medium" showIngress={false} />
+            <ArticleCard article={article} index={idx + 1} size="medium" showImage={false} />
           </div>
         ))}
       </div>

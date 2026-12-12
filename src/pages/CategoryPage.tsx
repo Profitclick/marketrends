@@ -14,7 +14,7 @@ import { ArticleImage } from "@/components/ArticleImage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronRight } from "lucide-react";
 import { getCategoryFallbackImage } from "@/utils/seo";
-import { resolveArticleImages } from "@/utils/articleImages";
+import { cardImage, resolveArticleImages } from "@/utils/articleImages";
 
 export default function CategoryPage({ initialData }: { initialData?: CategoryRouteData } = {}) {
   const { slug } = useParams<{ slug: string }>();
@@ -130,9 +130,9 @@ export default function CategoryPage({ initialData }: { initialData?: CategoryRo
                 <Link to={`/${heroArticle.slug}`} className="lg:col-span-8 group block">
                   <div className="relative aspect-[16/10] md:aspect-[16/9] overflow-hidden bg-muted">
                     <ArticleImage
-                      src={heroImage?.src || heroArticle.image_url || getCategoryFallbackImage(heroArticle.category, 0)}
+                      src={heroImage?.src || cardImage(heroArticle, 0)}
                       fallbackSrc={heroImage?.fallbackSrc || getCategoryFallbackImage(heroArticle.category, 1)}
-                      alt={heroArticle.title}
+                      alt=""
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.015]"
                       loading="eager"
                       fetchPriority="high"
@@ -167,9 +167,9 @@ export default function CategoryPage({ initialData }: { initialData?: CategoryRo
                       <Link key={article.id} to={`/${article.slug}`} className="group flex gap-4 py-3 first:pt-0 border-b border-border last:border-b-0">
                         <div className="flex-shrink-0 w-28 sm:w-32 lg:w-24 xl:w-28 aspect-[4/3] overflow-hidden bg-muted">
                           <ArticleImage
-                            src={image?.src || article.image_url || getCategoryFallbackImage(article.category, i + 1)}
+                            src={image?.src || cardImage(article, i + 1)}
                             fallbackSrc={image?.fallbackSrc || getCategoryFallbackImage(article.category, i + 2)}
-                            alt={article.title}
+                            alt=""
                             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                             loading="lazy"
                             decoding="async"

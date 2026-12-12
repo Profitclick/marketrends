@@ -10,7 +10,7 @@ import { CentralStories } from "@/components/CentralStories";
 import { Flame, TrendingUp, Activity, Zap, Coins, Cpu } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { nb } from "date-fns/locale";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 
 const BASE = "https://marketrends.no";
 
@@ -199,8 +199,8 @@ const Trending = () => {
                 <Link key={a.id} to={`/${a.slug}`} className="group block">
                   <div className="overflow-hidden mb-2.5">
                     <img
-                      src={a.image_url || getCategoryFallbackImage(a.category, i)}
-                      alt={a.title}
+                      src={cardImage(a, i)}
+                      alt=""
                       loading="lazy"
                       className="w-full aspect-[4/3] object-cover group-hover:scale-[1.02] transition-transform duration-500"
                     />

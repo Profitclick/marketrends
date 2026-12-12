@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { relativeTimeNo } from "@/lib/freshness";
+import { approvedArticleImage } from "@/utils/articleImages";
 
 interface Article {
   id: string;
@@ -89,8 +90,8 @@ export const EntityTimeline = ({ entityId, pageSize = 20 }: Props) => {
                     {a.category} · {relativeTimeNo(a.created_at)}
                   </div>
                 </div>
-                {a.image_url && (
-                  <img src={a.image_url} alt="" className="w-20 h-20 object-cover shrink-0" loading="lazy" />
+                {approvedArticleImage(a.image_url) && (
+                  <img src={approvedArticleImage(a.image_url) ?? undefined} alt="" className="w-20 h-20 object-cover shrink-0" loading="lazy" />
                 )}
               </li>
             ))}

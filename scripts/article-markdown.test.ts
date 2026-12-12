@@ -49,4 +49,25 @@ describe("article markdown rendering rules", () => {
       "Andre punkt",
     ]);
   });
+
+  test("links that could leave the site through URL normalisation are refused", () => {
+    for (const bad of ["/\\evil.example", "\\\\evil.example", "https:\\\\evil.example", "https:evil.example", "https://user:pw@evil.example/", "/\tevil", "//marketrends.no", "vbscript:x"]) {
+      expect(safeHref(bad)).toBeNull();
+    }
+    expect(safeHref("/guide/x?a=1#del")).toEqual({ href: "/guide/x?a=1#del", external: false });
+    expect(safeHref("#kilder")).toEqual({ href: "#kilder", external: false });
+    expect(safeHref("https://www.marketrends.no/ai#topp")).toEqual({ href: "/ai#topp", external: false });
+    expect(safeHref("https://www.ssb.no/x")).toEqual({ href: "https://www.ssb.no/x", external: true });
+  });
+
+  test("a link label never produces an anchor inside an anchor, and keeps bold and italic", () => {
+    const [link] = parseInline("[**SSB** på https://www.ssb.no og *mer*](https://www.ssb.no/x)");
+    expect(link).toMatchObject({ kind: "link", href: "https://www.ssb.no/x" });
+    const kinds = (nodes: ReturnType<typeof parseInline>): string[] =>
+      nodes.flatMap((n) => [n.kind, ...("children" in n ? kinds(n.children) : [])]);
+    const inner = link?.kind === "link" ? kinds(link.children) : ["link"];
+    expect(inner).not.toContain("link");
+    expect(inner).toContain("strong");
+    expect(inner).toContain("em");
+  });
 });

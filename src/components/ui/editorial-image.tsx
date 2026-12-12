@@ -24,7 +24,7 @@ export const EditorialImage = ({
     <img
       loading={eager ? "eager" : "lazy"}
       decoding="async"
-      fetchPriority={eager ? "high" : "auto"}
+      {...(eager ? { fetchpriority: "high" } : {})}
       alt={alt ?? ""}
       className={cn("w-full h-full object-cover", className)}
       {...props}

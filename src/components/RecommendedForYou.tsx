@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Sparkles } from "lucide-react";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 import {
   getReadingHistory,
   recentReadCategories,
@@ -119,8 +119,8 @@ export const RecommendedForYou = ({ limit = 4, excludeId }: Props) => {
           <Link key={a.id} to={`/${a.slug}`} className="group block">
             <div className="overflow-hidden mb-2.5">
               <img
-                src={a.image_url || getCategoryFallbackImage(a.category, i)}
-                alt={a.title}
+                src={cardImage(a, i)}
+                alt=""
                 loading="lazy"
                 className="w-full aspect-[4/3] object-cover group-hover:scale-[1.02] transition-transform duration-500"
               />

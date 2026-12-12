@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { approvedArticleImage } from "@/utils/articleImages";
 import { Link } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { MarketTicker } from "@/components/MarketTicker";
@@ -74,9 +75,8 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
   const author = { id: "marketrends", name: "Marketrends.no", role: "Redaksjon", image: "", bio: "" };
   const readingTime = calculateReadingTime(article.content);
   const seo = articleMetadata(article);
-  // seo.ogImage may be a generic category fallback for share previews. On the page only
-  // the article's own image is shown; without one the layout is deliberately text-led.
-  const articleImage = article.image_url || null;
+  // Only an approved image is shown; without one the layout is deliberately text-led.
+  const articleImage = approvedArticleImage(article.image_url);
   const publishedAt = new Date(article.created_at);
   const typeLabel = article.article_type ? ARTICLE_TYPE_LABELS[article.article_type.toLowerCase()] : undefined;
   const canonicalUrl = seo.canonicalUrl;
@@ -178,7 +178,7 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
               <figure className="my-8 md:my-10">
                 <img
                   src={articleImage}
-                  alt={`Illustrasjon til saken «${article.title}»`}
+                  alt=""
                   width={1200}
                   height={675}
                   className="aspect-video w-full bg-muted object-cover"
@@ -187,7 +187,7 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
                   decoding="async"
                 />
                 <figcaption className="text-[11px] text-muted-foreground mt-2" style={{ fontFamily: "'Inter', sans-serif" }}>
-                  Illustrasjonsbilde | Marketrends
+                  Illustrasjonsbilde
                 </figcaption>
               </figure>
             )}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowRight } from "lucide-react";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 
 interface Props {
   articleId: string;
@@ -78,8 +78,8 @@ export const ContinueReading = ({ articleId, category }: Props) => {
       <div className="grid md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-4">
           <img
-            src={next.image_url || getCategoryFallbackImage(next.category, 0)}
-            alt={next.title}
+            src={cardImage(next, 0)}
+            alt=""
             className="w-full aspect-[16/10] object-cover"
             loading="lazy"
           />

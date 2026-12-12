@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { getCategoryFallbackImage } from "@/utils/seo";
+import { cardImage } from "@/utils/articleImages";
 import { discoveryLabel, discoveryNote, type RankingBasis } from "@/lib/discoveryLabels";
 
 interface PickedArticle {
@@ -87,8 +87,8 @@ export const EditorsPicks = ({ limit = 4, excludeIds }: Props) => {
           <Link key={a.id} to={`/${a.slug}`} className="group block">
             <div className="overflow-hidden mb-3">
               <img
-                src={a.image_url || getCategoryFallbackImage(a.category, i)}
-                alt={a.title}
+                src={cardImage(a, i)}
+                alt=""
                 className="w-full aspect-[16/9] object-cover group-hover:scale-[1.02] transition-transform duration-500"
                 loading="lazy"
               />

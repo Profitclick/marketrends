@@ -14,6 +14,15 @@ const CATEGORIES = [
   { name: "Guider & Forklart", slug: "guider-forklart" },
 ];
 
+const VERTICALS = [
+  { name: "AI", to: "/ai" },
+  { name: "Fintech", to: "/fintech" },
+  { name: "Krypto", to: "/krypto" },
+  { name: "Investering", to: "/investering" },
+  { name: "Daytrading", to: "/daytrading" },
+  { name: "Startup", to: "/startup" },
+];
+
 const RESOURCES = [
   { name: "Academy", to: "/academy" },
   { name: "Verktøy", to: "/tools" },
@@ -31,7 +40,7 @@ export const NewsFooter = () => (
     <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8 py-12 md:py-16">
       <div className="grid gap-10 md:grid-cols-12">
         {/* Brand + newsletter */}
-        <div className="md:col-span-5">
+        <div className="md:col-span-4">
           <Link to="/" className="flex items-baseline gap-0 mb-5" aria-label="Marketrends.no forside">
             <span
               className="text-xl font-bold tracking-tight text-header-footer-foreground"
@@ -74,8 +83,27 @@ export const NewsFooter = () => (
           </form>
         </div>
 
+        {/* Fagområder */}
+        <nav className="md:col-span-2" aria-label="Fagområder">
+          <h3
+            className="text-[11px] font-bold uppercase tracking-widest text-header-footer-foreground/70 mb-4"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            Fagområder
+          </h3>
+          <ul className="space-y-2 text-sm text-header-footer-foreground/60">
+            {VERTICALS.map((v) => (
+              <li key={v.to}>
+                <Link to={v.to} className="hover:text-header-footer-foreground transition-colors">
+                  {v.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
         {/* Kategorier */}
-        <nav className="md:col-span-3" aria-label="Kategorier">
+        <nav className="md:col-span-2" aria-label="Kategorier">
           <h3
             className="text-[11px] font-bold uppercase tracking-widest text-header-footer-foreground/70 mb-4"
             style={{ fontFamily: "'Inter', sans-serif" }}

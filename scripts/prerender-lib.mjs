@@ -84,7 +84,7 @@ export function articlePage(a) {
   const topics = (a.article_topics || []).map((t) => t.topics).filter(Boolean).slice(0, 8);
   return {
     path, type: "article", title: `${a.title} | Marketrends.no`, h1: a.title,
-    description: a.meta_description || paragraphs(a.content, 1)[0] || a.title, image: a.image_url,
+    description: a.meta_description || paragraphs(a.content, 1)[0] || a.title, // No article image: feed images carry no documented rights; the brand share image stays.
     meta: [
       `Publisert <time datetime="${esc(date)}">${esc(date.slice(0, 10))}</time>`,
       ...(a.source_name ? [`Kilde: ${a.source_url ? `<a href="${esc(a.source_url)}" rel="nofollow noopener">${esc(a.source_name)}</a>` : esc(a.source_name)}`] : []),
@@ -96,7 +96,6 @@ export function articlePage(a) {
         "@context": "https://schema.org", "@type": "NewsArticle", headline: truncate(a.title, 110),
         description: truncate(a.meta_description || "", 300) || undefined, datePublished: date, dateModified: a.updated_at || date,
         mainEntityOfPage: SITE + path, url: SITE + path, inLanguage: "nb-NO",
-        ...(a.image_url ? { image: [a.image_url] } : {}),
         author: { "@type": "Organization", name: "Marketrends.no", url: SITE },
         publisher: { "@type": "NewsMediaOrganization", name: "Marketrends.no", url: SITE },
         ...(a.source_name ? { isBasedOn: a.source_url || undefined } : {}),
