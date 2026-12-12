@@ -1,6 +1,8 @@
 # ORGANIC GROWTH LAUNCH – Autonomous Editorial Production V1
 
-Status 10 Dec 2026, 00:12 UTC: **Gate A and Gate B are complete** (details in "Gate log" below). The database objects exist and are empty, and the function is deployed with every switch off. Not done: Publish, secret, cron change, source registration, pilot authorisation, AI call, article generation or publication. **PIPELINE-02.2 and autonomous publishing remain NO-GO.**
+Status 12 Dec 2026: **Gate D development is complete; seven-day production activation is NO-GO pending separate approval and live acceptance.** Gate A and B passed; Gate C produced one unpublished draft and was closed. This completion changes code, tests and documentation only: no deployment, migration, production write, provider call, secret or cron change, or Publish.
+
+See [Gate D release evidence, corrected draft and exact activation plan](GATE-D.md). The historical Gate A/B records below describe their observation times, not today's state.
 
 ## Gate log
 
@@ -8,7 +10,9 @@ Status 10 Dec 2026, 00:12 UTC: **Gate A and Gate B are complete** (details in "G
 |---|---|---|
 | A – schema (10 Dec 2026, about 00:06:47 UTC) | Applied | Migration `0016_organic_growth_v1_gate_a_registry_and_pilot_ledger` (journal idx 16; history row 17, hash `a5827cc2…c9f4` = SHA-256 of the file), `sql/01` + `sql/02` verbatim between two guard blocks that abort unless `lock_timeout` 3s and `statement_timeout` 15s hold in one transaction, the article baseline is 4 483 / 4 477 / 6 and no `editorial_*` object exists. Applied from `a865fc7`, recorded in commit `cb64596`. Four tables with RLS, 0 policies, 0 rows; no pilot authorised. The "NOT APPLIED" header inside `sql/02` is kept so the file stays byte-identical to the applied text. |
 | B – function (10 Dec 2026, between 00:11:04 and 00:11:17 UTC) | Deployed | `fetch-and-process-feeds` only, from `main` `cb64596`; `supabase/` is identical to the reviewed `a865fc7` (empty diff). Deployed version **188** (`…e29247bc-f5ec-499d-8fc8-f419856bcef1_188`), submitted source SHA-256 `5c88a7be…eb2d`. No `EDITORIAL_*` secret exists, so discovery, generation and auto-publish are off. Live: unauthenticated and invalid-token requests get 401. After deploy: articles 4 483 / 4 477 / 6, editorial tables 0 rows, journal 17, cron jobs 3/6/7/8 unchanged, GSC `OBSERVATION_ONLY`. 69 function tests pass. |
-| B – open checks | See hand-over | The 403 for a generation request needs an admin or scheduler caller and could not be sent from the build sandbox (no admin session; the scheduler helper is not callable from there). It is covered by code identity, the switch tests and the absent secrets. The first scheduled `fetch_only` run on version 188 is 01:00 UTC. |
+| B – final live checks (10 Dec 2026) | Passed | Authenticated request returned 403 `generation_disabled` before ledger or AI work. Version 188 scheduled run at 01:00:06–01:00:07 UTC completed successfully: `fetch_only:true`, zero AI calls, creations and publications; baseline and journal unchanged. |
+| C – single draft (10 Dec 2026) | Technical pilot passed; editorial review required | Implementation `9815dd0`: candidate bound persistently to SSB evidence, one attempt, one draft, no publication. Articles 4 484 / 4 477 / 7; ledger actual 0.010799, reservation 0.038176. Pilot killed; discovery/generation removed; SSB feed inactive. |
+| D – development (12 Dec 2026) | Completed in isolation; activation NO-GO | 88/88 function tests and 12/12 local PostgreSQL tests (162 assertions), no provider calls. Corrected draft and seven-day activation/rollback plan in GATE-D.md. |
 
 ## What V1 is
 
@@ -55,7 +59,7 @@ Prices: Lovable AI Gateway model catalogue (`GET /v1/models`, `pricing.input.tex
 | Article (1 call, no retry, `max_tokens` 4 096) | `google/gemini-3.1-flash-lite` | 0.000001 / 0.000006 | 12 000 in + 4 096 out = 0.036576 | reserved at worst case, settled from reported usage |
 | Duplicate check (1 embedding, input clipped to 20 000 characters) | `openai/text-embedding-3-small` | 0.00000008 | 20 000 in = 0.001600 | charged at worst case (usage not reported back) |
 
-Worst case per attempt 0.038176; 14 attempts 0.53. **Pilot budget ceiling: 2 credits.**
+Worst case per attempt 0.038176; 14 attempts 0.53. **Schema maximum: 2 credits; proposed Gate D authorisation is only 0.55 credits.** Gate C cost remains charged: 0.010799 + 13 × 0.038176 = 0.507087 credits.
 
 Findings of this review:
 - The ledger priced the duplicate check with a model the code does not call. It now prices the model actually called, and a test ties the two together.
@@ -69,33 +73,21 @@ Isolated tests do not close a production blocker. Status below says what is prov
 
 | Topic | Status | Basis |
 |---|---|---|
-| Migration mechanism | **Documented, not exercised for this change.** Lovable Cloud applies schema changes through its migration tool: complete SQL without `BEGIN`/`COMMIT`, the tool runs it as one transaction and records it in the migration history. `sql/01` + `sql/02` are written for that (no transaction statements). The sandbox database role is read-only, so nothing can be applied by accident from here. | Tool contract; the latest migration in this project (0015) was applied this way. |
-| Atomicity and timeouts | **Tested in isolation only** (throwaway PostgreSQL, S01): one transaction, `SET LOCAL lock_timeout 3s`, `statement_timeout 15s`. Not proven on the production tool: that a failing statement rolls back the whole file and that `SET LOCAL` is honoured. First production step must therefore be the pure-`CREATE` file, where a partial apply is detectable and harmless. | `scripts/organic-growth-sql.test.ts` |
-| Journal | Production history today: 16 Drizzle entries, 31 platform entries, no `editorial_*` table and no pilot function (read 10 Dec 2026). | Read-only query |
+| Migration mechanism | **Gate A applied and verified.** Lovable Cloud applies schema changes through its migration tool: complete SQL without `BEGIN`/`COMMIT`, the tool runs it as one transaction and records it in the migration history. `sql/01` + `sql/02` are written for that (no transaction statements). The sandbox database role is read-only, so nothing can be applied by accident from here. | Tool contract; the latest migration in this project (0015) was applied this way. |
+| Atomicity and timeouts | **Gate A transaction/timeouts guarded at application; failure rollback tested in isolation only** (throwaway PostgreSQL, S01): one transaction, `SET LOCAL lock_timeout 3s`, `statement_timeout 15s`. Not proven on the production tool: that a failing statement rolls back the whole file and that `SET LOCAL` is honoured. First production step must therefore be the pure-`CREATE` file, where a partial apply is detectable and harmless. | `scripts/organic-growth-sql.test.ts` |
+| Journal | Gate A postcondition: 17 journal rows; four editorial tables created. Gate D completion performs no new production journal read or write. | Read-only query |
 | No double application | The old PIPELINE-02.2 files were never applied (no objects, no journal entry). `sql/01` is byte-identical to the reviewed registry file (SHA-256 `655d8fa2…`); `sql/02` is `37155ae8…`. Both use strict `CREATE` (no `IF NOT EXISTS`), so a second application fails on the first statement and changes nothing. Before applying: re-run the object check and stop if any `editorial_*` object exists. The files on `release/pipeline-02-2` must not be applied in addition. | SQL review, S01 |
 | Function deploy and rollback | Deploy `fetch-and-process-feeds` from the commit that contains this document (reported in the hand-over). Function rollback: redeploy from `550a091` (the version live today). | – |
 | Can existing secrets or cron jobs reach the new code? | **No.** Secrets present: `CRON_SECRET`, `LOVABLE_API_KEY`, `NEWS_API_KEY`, `WEBZ_IO_API_KEY`, Search Console key – none of the four `EDITORIAL_*` switches exists, so discovery, generation and auto-publish are off. Cron job 6 sends `{"fetch_only":true}`, which returns before discovery, evidence and generation. Jobs 3, 7 and 8 do not call this function's generation path. A request body cannot turn a switch on. | Read-only queries 10 Dec 2026 |
 | Rollback, first choice (non-destructive) | 1) unset switches or set `EDITORIAL_PILOT_KILL_SWITCH`; 2) `killed_at` in the ledger; 3) redeploy the previous function; 4) one article back to draft with `withdraw_editorial_pilot_article`; 5) sources `active = false`. Empty `editorial_*` tables may simply stay. | – |
 | Destructive schema rollback | `sql/rollback.sql` drops the tables and functions. **Needs separate approval**, and a ledger export first. | – |
-| Backup | **Open, unverified.** Lovable Cloud takes daily backups (no point-in-time recovery); the time of the latest backup cannot be read from here. | – |
-| Independent export | **Not taken.** The migration only creates new objects, and registration only inserts rows, so the export that matters is `rss_feeds`, `source_library` and the `articles` id/slug/published columns. It can be produced read-only on request. | – |
-| Activation approval | **Open.** Not given. | – |
+| Backup | Owner confirmed daily snapshot 9 Dec 2026 00:29:12 UTC. No PITR claim; refresh the backup/export prerequisites before a later production activation. | – |
+| Independent export | Owner confirmed local download `bucket-database_export_09_12_26-files.zip`. Its archive contents and a restore have not been independently tested here. | – |
+| Activation approval | Gate C only was authorised and closed. Gate D deployment/activation requires separate approval. | – |
 
-## Minimal activation plan: one draft, no publication (each step needs approval)
+## Activation
 
-1. Done – backup snapshot 9 Dec 2026 00:29:12 UTC confirmed and an independent export downloaded by the owner.
-2. Done (Gate A) – `sql/01` + `sql/02` applied as one journaled migration.
-3. Done (Gate B) – `fetch-and-process-feeds` deployed alone, switches off.
-4. Gate C – register only the source of the chosen candidate (inactive → active for that one feed), e.g. SSB.
-5. Run `sql/03-pilot-authorize.sql` with its two values changed to a budget of 0.05 credits (one attempt, worst case 0.038) and a 24-hour expiry.
-6. Set `EDITORIAL_GENERATION_ENABLED=true` only. `EDITORIAL_AUTOPUBLISH_ENABLED` stays unset, so the gate can return at most REVIEW_REQUIRED and the article is stored as a draft.
-   Gate C stopped here on 10 Dec 2026 before any production change: version 188 generates the strongest item of the run and falls through to the next one, so the article is not tied to the registered candidate. The fix (request must carry `candidate_id`; only that claimed candidate is generated) is in the repository and is NOT deployed; it needs a reviewed redeploy of this one function.
-   Version 192 (candidate binding) was deployed and then stopped again before any production change: the registry used the old feed pre-score and RSS summary length, so no primary source could register as qualified. Fixed in the repository: registration and generation both use the `discover()` score, and evidence is read from the source page (`candidate-evidence.ts`). Isolated chain test with the four real candidates of 10 Dec (SSB, Fed ×2, SEC): 14/14 checks pass with 0 provider calls; reservation 0.038176 credits.
-   6b. Set `EDITORIAL_DISCOVERY_ENABLED=true`, run `{"registry_only":true}` as admin, read the candidate id from `editorial_candidates`, confirm it is the chosen article.
-7. One manual run by a signed-in admin with `{"pilot_id":…,"candidate_id":…}` and without `auto_publish`. Expected: at most one provider attempt, one draft, a ledger row with reported usage.
-8. Unset `EDITORIAL_GENERATION_ENABLED`. Review the draft against its `processing_log.editorial_gate.assessment`. Nothing is published.
-
-Auto-publish, schedules and further sources are separate decisions after that review.
+The single-draft Gate C is complete and closed. Do not rerun `03-pilot-authorize.sql` or the historical Gate C steps. The proposed seven-day pilot reuses its singleton row and counts the existing attempt and cost. Follow only the separately approved steps in [GATE-D.md](GATE-D.md); `06-pilot-seven-day.sql` is prepared, not applied.
 
 ## Rollback
 
@@ -104,7 +96,7 @@ Auto-publish, schedules and further sources are separate decisions after that re
 - Function (isolated, no schema change, needs approval): the platform deploys the files in the working copy, so
   1. `git rm` the files added after `550a091` in `supabase/functions/fetch-and-process-feeds/` (`AGENTS.md`, `bounded-generation.ts`, `candidate-registry.ts`, `candidate-registry_test.ts`, `discovery.ts`, `editorial-gate.ts`, `pilot-controls.ts`, `pilot_test.ts`, `rss-parse.ts`, `source-evidence.ts`, `source-registry.ts`);
   2. `git restore --source=550a091 -- supabase/functions/fetch-and-process-feeds/index.ts supabase/functions/fetch-and-process-feeds/publish-eligibility.ts supabase/functions/fetch-and-process-feeds/publish-eligibility_test.ts` (`_shared/` is unchanged between `550a091` and `a865fc7`, so nothing else is touched);
-  3. run `deno test --allow-env supabase/functions/fetch-and-process-feeds/`, commit, and deploy **only** `fetch-and-process-feeds`;
+  3. run `deno test --allow-env --allow-read supabase/functions/fetch-and-process-feeds/`, commit, and deploy **only** `fetch-and-process-feeds`;
   4. verify a new version number, 401 without credentials, and the next hourly `fetch_only` run with zero articles.
   The `550a091` version never reads the `editorial_*` tables, so they can stay in place, empty. No Publish is needed.
 - Sources: `active = false` (see `sql/05`).
@@ -119,12 +111,12 @@ Auto-publish, schedules and further sources are separate decisions after that re
 
 ## Tests
 
-- `deno test --allow-env supabase/functions/fetch-and-process-feeds/` – parser, switches, budget, discovery, gate, evidence, registry.
-- `ORGANIC_PG_BIN=<postgres bin> bun test scripts/organic-growth-sql.test.ts` – ledger SQL on a throwaway PostgreSQL (S01–S09).
+- `deno test --allow-env --allow-read supabase/functions/fetch-and-process-feeds/` – parser, switches, budget, discovery, gate, evidence, registry.
+- `ORGANIC_PG_BIN=<postgres bin> bun test scripts/organic-growth-sql.test.ts` – ledger and scheduled composition on throwaway PostgreSQL (S01–S11).
 - `bun scripts/source-verify.ts` – read-only source measurements in `sources/`.
 - `bun scripts/candidate-sample.ts` – fetches the feeds and stores them in `candidate-items.json`; `SNAPSHOT=1 bun scripts/candidate-sample.ts` measures the stored data again, so rule changes are compared on identical input. Result in `candidate-sample.json`.
 
-Not exercised: the wired generation path end to end (it needs the ledger in a database and a paid call).
+Gate C exercised the manual production generation path once. Gate D exercises the scheduled composition with real local SQL and no provider; the complete deployed scheduled HTTP path and automatic publishing remain unverified and require separate live acceptance.
 
 ## Candidate sample, before and after this remediation (same stored feed data, 9 Dec 2026 23:20 UTC)
 

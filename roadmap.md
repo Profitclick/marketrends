@@ -1,13 +1,13 @@
 # Organic Growth Launch V1
-- [x] Pilot controls, discovery, evidence, editorial gate, ledger SQL, source contract and registration package built and tested in isolation (9 Dec 2026).
-- [x] Gate A (schema, migration 0016) and Gate B (function deploy, version 188) done 10 Dec 2026; switches off, nothing authorised.
-- [ ] Waits on approval (Gate C onward): source registration and activation, pilot authorisation, generation switch, optional schedule. Order in docs/ops/organic-growth/README.md.
-- [ ] Waits on confirmed reuse terms: Finanstilsynet, Regjeringen.no, ECB (registered as not approved for auto-publish).
-- [x] Pre-activation remediation (10 Dec 2026): indirect Norwegian relevance for international events, topical-relevance rename, fact check on unit/size/period/direction/subject, documented licences, priced provider calls, AI enrichment removed from the pilot path.
-- [ ] Not exercised: wired generation path end to end (needs ledger in a database and a paid call).
-- [ ] Open before activation: backup time or approved export; proof that the migration tool rolls back a failing file; reuse terms for Finanstilsynet, Regjeringen.no, ECB, Bank of England and company newsrooms; GDELT access (answered 429).
-- [ ] Maintenance, separate from the pilot: the ordinary article sitemap is written at build time, so Publish on a regular cadence once articles are published automatically.
-- [ ] Not built, waits on approval: cached collection of Hacker News, Google Trends and Wikimedia signals into `datasets`.
+- [x] Gate A schema and Gate B isolated deployment/live checks verified; journal 17.
+- [x] Gate C: one registered SSB candidate, one attempt, one unpublished draft; pilot closed, switches off (10 Dec 2026).
+- [x] Gate D: deterministic source credit, stricter editorial prompt, monetary context/role checks, corrected existing draft prepared without production writes.
+- [x] Gate D regression tests: 88 function tests; 12 isolated PostgreSQL tests / 162 assertions, including scheduled registration → selection → reservation → claim → draft → ledger completion without provider calls.
+- [x] Document exact seven-day activation, 0.55-credit budget, inherited Gate C attempt/cost and non-destructive rollback in docs/ops/organic-growth/GATE-D.md.
+- [ ] Gate D deployment/activation and live scheduled acceptance: blocked on separate owner approval; switches stay off. PIPELINE-02.2 remains NO-GO.
+- [ ] Confirm reuse terms before activating Finanstilsynet, Regjeringen.no, ECB or additional company sources; unverified sources remain inactive.
+- [ ] Maintenance separate from the pilot: ordinary article sitemap refresh requires Publish; no sitemap architecture change.
+- [ ] Next strategic stage, requires approval: cached measured international popularity, search intent, high-intent prioritisation and evidence-based topical authority; never infer these from discovery keyword scores.
 
 # Database recovery
 

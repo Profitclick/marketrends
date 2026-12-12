@@ -29,6 +29,13 @@ Deno.test("Gate D: the pilot draft is flagged for analyst view, trend and drawn-
 Deno.test("Gate D: a changed amount is unsupported", () => {
   assertEquals(change("om lag 44 milliarder kroner", "om lag 54 milliarder kroner").unsupported, ["54000000000 NOK"]);
 });
+Deno.test("Gate D: swapping the change and the final level cannot verify either amount", () => {
+  const out = change("økte om lag 15 milliarder kroner i 3. kvartal, til om lag 208 milliarder kroner",
+    "økte om lag 208 milliarder kroner i 3. kvartal, til om lag 15 milliarder kroner");
+  assertEquals(out.context.sort(), ["15000000000 NOK", "208000000000 NOK"]);
+  assert(!out.verified.includes("15000000000 NOK"));
+  assert(!out.verified.includes("208000000000 NOK"));
+});
 Deno.test("Gate D: wrong order of magnitude and wrong currency are unit mismatches", () => {
   assertEquals(change("om lag 44 milliarder kroner", "om lag 44 millioner kroner").unit, ["44000000 NOK"]);
   assertEquals(change("om lag 44 milliarder kroner", "om lag 44 milliarder dollar").unit, ["44000000000 USD"]);
@@ -59,7 +66,8 @@ const gateInput = (content: string, over: Partial<GateInput> = {}): GateInput =>
 });
 Deno.test("Gate D: the corrected draft keeps its id and slug, stays unpublished and passes every machine check", () => {
   assertEquals([corrected.id, corrected.slug, corrected.published], ["4208559f-a59d-4c4d-836a-71a7fb8b7f4c", "hoye-energipriser-lofter-bni-husholdningenes-sparerate-faller", false]);
-  const out = evaluateEditorialGate(gateInput(withSourceAttribution(corrected.content, source!.name, pilot.sourceUrl)));
+  assert(source);
+  const out = evaluateEditorialGate(gateInput(withSourceAttribution(corrected.content, source.name, pilot.sourceUrl)));
   assertEquals([out.reject, out.review], [[], []]);
   assertEquals(out.assessment.unverifiedClaims, []);
   // With the switch off, which is how the corrected draft would be handled, it can only go to review.

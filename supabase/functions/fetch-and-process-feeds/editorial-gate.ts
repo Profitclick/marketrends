@@ -46,7 +46,7 @@ export type GateResult = { decision: GateDecision; reject: string[]; review: str
 
 type Lang = "no" | "en";
 type Unit = "percent" | "pp" | "NOK" | "USD" | "EUR" | "GBP" | "count";
-export type Figure = { value: number; unit: Unit; scaled: boolean; sentence: number; label: string };
+export type Figure = { value: number; unit: Unit; scaled: boolean; sentence: number; label: string; amountRole: "change" | "level" | "unknown" };
 
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 const word = (alternatives: string, flags = "iu") => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, flags);
@@ -179,7 +179,14 @@ export function figures(text: string, lang: Lang, claimsOnly = false): Figure[] 
         if (year || day || ordinal || (integer && base < 10)) continue;
       }
       value = Number(value.toPrecision(12));
-      out.push({ value, unit, scaled: factor !== 1, sentence: index, label: `${value} ${unit}` });
+      // Bind each amount to its own clause: "increased by 15 ... to 208" contains
+      // a change and a level, not two interchangeable figures with the same direction.
+      const before = sentence.slice(0, m.index ?? 0);
+      const amountRole = !pctWord && (factor !== 1 || currencyOf(prefix ?? "") || currencyOf(suffix ?? ""))
+        ? /(?:\btil|\bfra|\bto|\bat|\bfrom)\s+(?:(?:om lag|rundt|cirka|about|approximately)\s+)?$/iu.test(before)
+          ? "level" : /(?:\bmed|\bby)\s+(?:(?:om lag|rundt|cirka|about|approximately)\s+)?$/iu.test(before) || directions(before).size > 0 ? "change" : "unknown"
+        : "unknown";
+      out.push({ value, unit, scaled: factor !== 1, sentence: index, label: `${value} ${unit}`, amountRole });
     }
   });
   return out;
@@ -233,7 +240,8 @@ export function checkFigures(article: string, evidence: string, evidenceLang: La
       const nearConcepts = [...subjects(around)].filter((s) => s.startsWith("#"));
       const periodOk = wantPeriods.every((p) => gotPeriods.has(p));
       const directionOk = wantDirections.every((d) => gotDirections.has(d));
-      const contextOk = [...wantSubjects].some((s) => gotSubjects.has(s)) || nearConcepts.some((s) => wantSubjects.has(s));
+      const roleOk = claim.amountRole === "unknown" || claim.amountRole === match.amountRole;
+      const contextOk = roleOk && ([...wantSubjects].some((s) => gotSubjects.has(s)) || nearConcepts.some((s) => wantSubjects.has(s)));
       if (periodOk && directionOk && contextOk) { passed = true; break; }
       if (!periodOk) failed.add("period");
       if (!directionOk) failed.add("direction");
