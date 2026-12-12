@@ -48,15 +48,23 @@ export const ContextualLinks = ({ sourceType, sourceSlug, title, limit = 8 }: Pr
     })();
   }, [sourceType, sourceSlug, limit]);
 
-  if (!links.length) return null;
+  // Only link to route families that exist, with a well-formed slug and a readable anchor.
+  const valid = links.filter(
+    (l) =>
+      typeof l.target_type === "string" &&
+      l.target_type in TARGET_BASE &&
+      typeof l.target_slug === "string" &&
+      /^[a-z0-9][a-z0-9-]*$/.test(l.target_slug),
+  );
+  if (!valid.length) return null;
 
-  const grouped = links.reduce<Record<string, any[]>>((acc, l) => {
+  const grouped = valid.reduce<Record<string, any[]>>((acc, l) => {
     (acc[l.target_type] ||= []).push(l);
     return acc;
   }, {});
 
   return (
-    <aside className="border-t border-border pt-6 mt-10">
+    <aside className="border-t border-border pt-6 mt-10" aria-label={title || "Relaterte sider"}>
       {title && <h2 className="font-serif text-xl mb-4">{title}</h2>}
       <div className="grid sm:grid-cols-2 gap-6">
         {Object.entries(grouped).map(([type, items]) => (
@@ -69,9 +77,9 @@ export const ContextualLinks = ({ sourceType, sourceSlug, title, limit = 8 }: Pr
                 <li key={`${type}-${l.target_slug}`}>
                   <Link
                     to={`${TARGET_BASE[type] || "/"}${l.target_slug}`}
-                    className="text-sm hover:underline"
+                    className="inline-block py-1 text-sm text-link underline-offset-2 hover:underline"
                   >
-                    {l.anchor || l.target_slug}
+                    {l.anchor || l.target_slug.replace(/-/g, " ")}
                   </Link>
                 </li>
               ))}

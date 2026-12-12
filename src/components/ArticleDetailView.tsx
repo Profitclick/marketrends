@@ -57,6 +57,13 @@ const sourceHostname = (url: string) => {
   }
 };
 
+const ARTICLE_TYPE_LABELS: Record<string, string> = {
+  analysis: "Analyse",
+  breaking: "Siste",
+  feature: "Feature",
+  guide: "Guide",
+};
+
 interface ArticleDetailViewProps {
   article: Article;
   allArticles: Article[];
@@ -67,7 +74,11 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
   const author = { id: "marketrends", name: "Marketrends.no", role: "Redaksjon", image: "", bio: "" };
   const readingTime = calculateReadingTime(article.content);
   const seo = articleMetadata(article);
-  const articleImage = seo.ogImage;
+  // seo.ogImage may be a generic category fallback for share previews. On the page only
+  // the article's own image is shown; without one the layout is deliberately text-led.
+  const articleImage = article.image_url || null;
+  const publishedAt = new Date(article.created_at);
+  const typeLabel = article.article_type ? ARTICLE_TYPE_LABELS[article.article_type.toLowerCase()] : undefined;
   const canonicalUrl = seo.canonicalUrl;
   const primarySourceHost = sourceHostname(article.source_url);
   // The primary source_url is authoritative for the original article. Keep only
@@ -105,7 +116,7 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
         title={article.title}
         description={article.meta_description || article.title}
         canonicalUrl={canonicalUrl}
-        ogImage={articleImage}
+        ogImage={seo.ogImage}
         ogType="article"
         publishedTime={article.created_at}
         author={author.name}
@@ -138,15 +149,13 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
                 style={{ fontFamily: "'Inter', sans-serif" }}
               >
                 {article.category}
-                {article.article_type && article.article_type !== "news" && (
-                  <span className="text-muted-foreground font-medium ml-2">· {article.article_type}</span>
-                )}
+                {typeLabel && <span className="text-muted-foreground font-medium ml-2">· {typeLabel}</span>}
               </span>
-              <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-5 leading-[1.1] tracking-tight text-balance">
+              <h1 className="mb-5 text-balance">
                 {article.title}
               </h1>
               {article.meta_description && (
-                <p className="text-lg md:text-xl text-foreground/75 leading-relaxed">
+                <p className="font-sans text-lg md:text-xl text-foreground/80 leading-relaxed">
                   {article.meta_description}
                 </p>
               )}
@@ -159,14 +168,24 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
 
             <AuthorByline
               author={author}
-              date={new Intl.DateTimeFormat("nb-NO", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Oslo" }).format(new Date(article.created_at))}
+              date={new Intl.DateTimeFormat("nb-NO", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Oslo" }).format(publishedAt)}
+              dateTime={publishedAt.toISOString()}
               readingTime={readingTime}
               category={article.category}
             />
 
             {articleImage && (
               <figure className="my-8 md:my-10">
-                <img src={articleImage} alt={article.title} className="w-full h-auto" loading="lazy" />
+                <img
+                  src={articleImage}
+                  alt={`Illustrasjon til saken «${article.title}»`}
+                  width={1200}
+                  height={675}
+                  className="aspect-video w-full bg-muted object-cover"
+                  loading="eager"
+                  {...{ fetchpriority: "high" }}
+                  decoding="async"
+                />
                 <figcaption className="text-[11px] text-muted-foreground mt-2" style={{ fontFamily: "'Inter', sans-serif" }}>
                   Illustrasjonsbilde | Marketrends
                 </figcaption>
@@ -184,7 +203,12 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
             />
 
             <div className="my-10">
-              <ArticleContent content={article.content} relatedArticles={relatedArticles} />
+              <ArticleContent
+                content={article.content}
+                relatedArticles={relatedArticles}
+                title={article.title}
+                lead={article.meta_description}
+              />
             </div>
 
             <ContinueReading articleId={article.id} category={article.category} />
@@ -222,10 +246,10 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
                         href={source}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hover:text-foreground hover:underline inline-flex items-center gap-1 transition-colors"
+                        className="hover:text-foreground underline underline-offset-2 inline-flex items-start gap-1.5 transition-colors"
                       >
-                        <ExternalLink className="h-3 w-3" />
-                        <span className="truncate max-w-[400px]">{source}</span>
+                        <ExternalLink className="h-3 w-3 mt-1 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-all">{source}</span>
                       </a>
                     </li>
                   ))}
@@ -238,9 +262,9 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
                 href={article.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground hover:underline font-medium transition-colors"
+                className="inline-flex items-center gap-2 py-2 text-sm text-link underline underline-offset-2 font-medium transition-colors hover:text-foreground"
               >
-                <ExternalLink className="h-4 w-4" />
+                <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                 Les originalartikkelen hos {article.source_name}
               </a>
             </div>
@@ -248,6 +272,10 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
             <div className="border-t border-border pt-6 text-sm text-muted-foreground">
               <p>
                 Publisert av <strong className="text-foreground">Marketrends.no</strong>
+              </p>
+              <p className="mt-2 text-sm">
+                Teksten er utarbeidet med AI-assistanse på grunnlag av den oppgitte kilden, og er redaksjonelt
+                bearbeidet for norske lesere.
               </p>
             </div>
 

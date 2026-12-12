@@ -32,7 +32,7 @@ export const FreshnessBadge = ({ date, showLabel = true, className = "" }: Props
         className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-destructive ${className}`}
         style={{ fontFamily: "'Inter', sans-serif" }}
       >
-        {showLabel ? "Oppdatert" : ""} {rel}
+        {showLabel ? "Publisert" : ""} {rel}
       </span>
     );
   }

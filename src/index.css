@@ -180,7 +180,7 @@
   }
 
   /* Fluid typography — clamp(min, preferred, max) */
-  h1 { font-size: clamp(1.75rem, 1.15rem + 3vw, 3rem); line-height: 1.08; }
+  h1 { font-size: clamp(1.875rem, 1.3rem + 2.6vw, 3.125rem); line-height: 1.1; }
   h2 { font-size: clamp(1.35rem, 1.05rem + 1.4vw, 1.875rem); line-height: 1.15; }
   h3 { font-size: clamp(1.15rem, 1rem + 0.7vw, 1.35rem); line-height: 1.2; }
   h4 { font-size: clamp(1rem, 0.95rem + 0.3vw, 1.125rem); font-weight: 600; }
@@ -211,32 +211,129 @@
 }
 
 @layer components {
+  /* One typographic system for every article, guide and explainer body. */
   .article-content {
-    @apply max-w-none;
-    font-family: 'Source Serif 4', Georgia, serif;
+    --article-size: 1.0625rem;
+    max-width: 72ch;
+    font-family: var(--font-serif);
+    font-size: var(--article-size);
+    line-height: 1.7;
+    color: hsl(var(--foreground) / 0.9);
+    text-align: left;
+    overflow-wrap: break-word;
   }
-  .article-content p {
-    @apply mb-7 text-lg md:text-xl;
-    line-height: 1.85;
-    color: hsl(var(--foreground) / 0.88);
+  @media (min-width: 768px) {
+    .article-content { --article-size: 1.1875rem; }
   }
+  .article-content p,
+  .article-content li,
+  .article-content blockquote { font-size: inherit; line-height: inherit; }
+  .article-content p { margin: 0 0 1.25em; }
   .article-content h2 {
-    @apply text-2xl md:text-3xl font-bold mt-14 mb-6;
-    font-family: 'Source Serif 4', Georgia, serif;
-    letter-spacing: -0.02em;
+    font-size: clamp(1.4375rem, 1.3rem + 0.6vw, 1.6875rem);
+    line-height: 1.2;
+    margin: 2.25em 0 0.6em;
+    scroll-margin-top: 6rem;
   }
   .article-content h3 {
-    @apply text-xl md:text-2xl font-semibold mt-10 mb-5;
-    font-family: 'Source Serif 4', Georgia, serif;
+    font-size: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem);
+    font-weight: 600;
+    line-height: 1.25;
+    margin: 1.75em 0 0.5em;
+    scroll-margin-top: 6rem;
   }
-  .article-content ul, .article-content ol { @apply ml-6 mb-6 space-y-3; }
-  .article-content li { @apply text-lg; line-height: 1.75; }
+  .article-content > :first-child { margin-top: 0; }
+  .article-content ul,
+  .article-content ol { margin: 0 0 1.25em; padding-left: 1.4em; }
+  .article-content ul { list-style: disc; }
+  .article-content ol { list-style: decimal; }
+  .article-content li { margin-bottom: 0.5em; padding-left: 0.2em; }
+  .article-content li::marker { color: hsl(var(--muted-foreground)); }
   .article-content blockquote {
-    @apply border-l-4 border-foreground/15 pl-6 py-3 my-10 italic;
-    font-size: 1.25rem;
-    color: hsl(var(--muted-foreground));
-    font-family: 'Source Serif 4', Georgia, serif;
+    margin: 1.75em 0;
+    padding: 0.15em 0 0.15em 1.1em;
+    border-left: 3px solid hsl(var(--primary));
+    font-style: italic;
+    color: hsl(var(--foreground) / 0.8);
   }
+  .article-content a {
+    color: hsl(var(--link));
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+    overflow-wrap: anywhere;
+  }
+  .article-content a:hover { text-decoration-thickness: 2px; }
+  .article-content strong { font-weight: 700; color: hsl(var(--foreground)); }
+  .article-content .article-first::first-letter {
+    float: left;
+    margin: 0.06em 0.1em 0 0;
+    font-size: 3.1em;
+    font-weight: 700;
+    line-height: 0.82;
+    color: hsl(var(--primary));
+  }
+  .article-content .article-table { margin: 0 0 1.5em; overflow-x: auto; }
+  .article-content table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+  .article-content th,
+  .article-content td {
+    padding: 0.6em 0.75em;
+    border-bottom: 1px solid hsl(var(--border));
+    text-align: left;
+    vertical-align: top;
+  }
+  .article-content th { font-weight: 600; border-bottom-color: hsl(var(--foreground)); }
+  .article-content .article-toc,
+  .article-content .article-aside { font-family: var(--font-sans); }
+  .article-content .article-toc {
+    margin: 0 0 2em;
+    border-top: 1px solid hsl(var(--border));
+    border-bottom: 1px solid hsl(var(--border));
+  }
+  .article-content .article-toc summary {
+    cursor: pointer;
+    padding: 0.85rem 0;
+    min-height: 44px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+  .article-content .article-toc ol { list-style: none; margin: 0; padding: 0 0 1rem; }
+  .article-content .article-toc li { margin: 0; padding: 0; font-size: 0.9375rem; line-height: 1.4; }
+  .article-content .article-toc li.article-toc-sub { padding-left: 1rem; }
+  .article-content .article-toc a {
+    display: block;
+    padding: 0.4rem 0;
+    color: hsl(var(--foreground));
+    text-decoration: none;
+  }
+  .article-content .article-toc a:hover { text-decoration: underline; }
+  .article-content .article-aside {
+    margin: 0 0 1.5em;
+    padding: 0.85rem 0;
+    border-top: 1px solid hsl(var(--border));
+    border-bottom: 1px solid hsl(var(--border));
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+  .article-content .article-aside span {
+    display: block;
+    margin-bottom: 0.2rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+  .article-content .article-aside a { font-weight: 600; }
 
   .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
   .scrollbar-hide::-webkit-scrollbar { display: none; }
