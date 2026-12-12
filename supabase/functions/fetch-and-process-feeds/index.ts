@@ -639,7 +639,7 @@ serve(async (req) => {
       // The source credit and the cited source are set here from the verified URL, not by the model.
       const creditedSource = sourceForUrl(item.link);
       const creditedName = creditedSource?.name ?? feedName;
-      aiResult.content = withSourceAttribution(String(aiResult.content || ''), creditedName, item.link);
+      aiResult.content = withSourceAttribution(String(aiResult.content || ''), creditedName, item.link, creditedSource?.licence?.creditLicence);
       aiResult.archived_sources = [item.link];
       const finalSlug = generateSlug(aiResult.title);
       const imageUrl = normalizeImageUrl(item.imageUrl);

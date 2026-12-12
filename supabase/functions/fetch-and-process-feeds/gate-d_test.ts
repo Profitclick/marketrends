@@ -5,7 +5,7 @@ import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asse
 import { checkFigures, evaluateEditorialGate, type GateInput, undocumentedClaims } from "./editorial-gate.ts";
 import { nextRegisteredCandidate } from "./candidate-evidence.ts";
 import { withSourceAttribution } from "./source-attribution.ts";
-import { sourceForUrl } from "./source-registry.ts";
+import { SOURCE_REGISTRY, sourceForUrl } from "./source-registry.ts";
 import { attemptCostCeiling, PILOT_LIMITS } from "./pilot-controls.ts";
 
 const load = (name: string) => JSON.parse(Deno.readTextFileSync(new URL(`./testdata/${name}`, import.meta.url)));
@@ -81,6 +81,31 @@ Deno.test("Gate D: the pilot draft as generated goes to review even with every s
 Deno.test("Gate D: the source credit is written by code and replaces any credit the model wrote", () => {
   const out = withSourceAttribution("Tekst.\n\n**Kilde:** en annen side (https://example.com)\nKilder: x", "Statistisk sentralbyrå", pilot.sourceUrl);
   assertEquals(out, `Tekst.\n\nKilde: Statistisk sentralbyrå (${pilot.sourceUrl})`);
+});
+Deno.test("Gate H: SSB credit carries the CC BY 4.0 link and the adaptation notice, once, and passes the gate", () => {
+  assert(source?.licence?.creditLicence);
+  const once = withSourceAttribution(corrected.content, source.name, pilot.sourceUrl, source.licence.creditLicence);
+  const line = `Kilde: Statistisk sentralbyrå (${pilot.sourceUrl}). Lisens: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.no). Bearbeidet og redaksjonelt oppsummert av Marketrends.no.`;
+  assert(once.endsWith(`\n\n${line}`));
+  const twice = withSourceAttribution(once, source.name, pilot.sourceUrl, source.licence.creditLicence);
+  assertEquals(twice, once);
+  assertEquals(twice.split("Kilde:").length - 1, 1);
+  // The licence number and the URLs are not figures: same verified set, nothing unsupported.
+  const plain = checkFigures(text(corrected.content), pilot.evidence, "no", ["2026"]);
+  assertEquals(checkFigures(text(once), pilot.evidence, "no", ["2026"]), plain);
+  const out = evaluateEditorialGate(gateInput(once));
+  assertEquals([out.reject, out.review, out.assessment.unverifiedClaims], [[], [], []]);
+  // Fact checking is not weakened by the credit line.
+  const bad = evaluateEditorialGate(gateInput(once.replace("om lag 44 milliarder kroner", "om lag 54 milliarder kroner")));
+  assert(bad.decision !== "PUBLISH");
+});
+Deno.test("Gate H: only SSB is credited as CC BY; every other source keeps the plain credit", () => {
+  assertEquals(SOURCE_REGISTRY.filter((s) => s.licence?.creditLicence).map((s) => s.id), ["ssb"]);
+  for (const s of SOURCE_REGISTRY.filter((x) => x.id !== "ssb")) {
+    const url = `https://${s.host}/a`;
+    const out = withSourceAttribution("Tekst.", s.name, url, sourceForUrl(url)?.licence?.creditLicence);
+    assertEquals(out, `Tekst.\n\nKilde: ${s.name} (${url})`, s.id);
+  }
 });
 Deno.test("Gate D: a scheduled run takes the strongest registered, qualified, unclaimed candidate or nothing", () => {
   const id = (c: string) => c.repeat(64);
