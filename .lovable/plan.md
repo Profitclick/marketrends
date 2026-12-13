@@ -1,8 +1,8 @@
 # PIPELINE-02.2-B — Norsk søkeordsgrunnlag: gjenbruks- og importplan
 
-Status: kun plan. Ingen import, deploy, migrering, kjøring eller AI-kall er utført eller inngår før separat godkjenning. Piloten `8939eb30-…` (utløp 19. des. 15:54:52 UTC) berøres ikke.
+Status: kun plan og skrivebeskyttet kontroll. Ingen import, deploy, migrering, motorkjøring eller AI-kall er utført, og ingenting utføres før separat godkjenning. Piloten `8939eb30-…` (utløp 19. des. 15:54:52 UTC) er urørt.
 
-Merking: **[VERIFISERT]** = lest i produksjon/kode i denne økten. **[FORESLÅTT]** = ikke bygget.
+Merking: **[VERIFISERT]** = lest i produksjon, kode eller de opplastede filene i denne økten. **[FORESLÅTT]** = ikke bygget.
 
 ## 1. Eksisterende arkitektur
 
@@ -11,7 +11,7 @@ Merking: **[VERIFISERT]** = lest i produksjon/kode i denne økten. **[FORESLÅTT
 | Del | Tilstand | Rolle i planen |
 |---|---|---|
 | `opportunities` | 0 rader, kun admin-tilgang | Lagringssted for importerte søkeord |
-| `search_intents` | 0 rader, kun admin/tjeneste | Leses for avstemming, skrives ikke av importen |
+| `search_intents` | 0 rader | Leses for avstemming, skrives ikke av importen |
 | `search_performance_signals` (464) og `gsc_daily_metrics` (220 unike søk) | Førstepartsdata | Holdes atskilt, kun for avstemming |
 | `topics` (519), `entities` (330), 6 guider, 8 sammenligninger, 0 kunnskapssider | Publisert innhold | Avstemmingsmål |
 | `cluster_definitions` (6) og `cluster_seed_nodes` (76) | Fagområdebevis | Eneste grunnlag for fagområdetilordning |
@@ -19,105 +19,120 @@ Merking: **[VERIFISERT]** = lest i produksjon/kode i denne økten. **[FORESLÅTT
 | `compute-search-intents` | Leser `topic_id`, `entity_id`, `opportunity_score` fra opptil 2 000 muligheter | Uendret |
 | `orchestrate-content` | Henter bare `status = new` + «Knowledge Page» + `topic_id` satt | Må aldri treffe importerte rader |
 | `ExternalSignal` | Definert i nyhetsoppdagelsen, aldri matet | Formen gjenbrukes i `metadata.external_signals` |
-| `datasets` | 0 rader, **åpent lesbar for alle** | Brukes ikke til leverandørdata |
+| `datasets` | 0 rader, åpent lesbar for alle | Brukes ikke til leverandørdata |
 
-Konklusjon: eksisterende struktur tåler fortløpende import uten skjemaendring, fordi `status`, `source` og `metadata` er frie felt og tallkolonnene kan være tomme.
+Konklusjon: strukturen tåler fortløpende import uten skjemaendring, fordi `status`, `source` og `metadata` er frie felt og tallkolonnene kan være tomme.
 
-## 2. Importkontrakt
+## 2. Kontroll av de opplastede filene
 
-[FORESLÅTT] Én fil per leveranse, UTF-8, CSV eller JSON-liste. Én rad = én observasjon (ett søkeord fra én leverandør på én dato).
+[VERIFISERT] `marketrends_keyword_master_2026-12-13.csv` og `.json`
 
-Påkrevde felt:
-
-| Felt | Regel |
+| Kontroll | Resultat |
 |---|---|
-| `keyword_original` | Nøyaktig slik leverandøren oppga det |
-| `provider` | `semrush`, `abency`, `hypd`, `ahrefs`, `similarweb` |
-| `country` / `language` | `NO` / `nb` (andre markeder avvises i denne fasen) |
-| `retrieved_at` | ISO-dato for uttrekket |
-| `evidence_status` | `verified_export`, `reported`, `estimated` eller `unknown` |
+| Rader | 374 i begge filer, identiske verdier (0 avvik) |
+| Dubletter etter normalisering | 0 |
+| Marked / uttrekksdato | NO / 2026-12-13 på alle |
+| Språk | `not_verified` på alle (noen engelske søk) |
+| Semrush-estimat | 345 rader; 29 uten treff, alle merket UNKNOWN og tomme |
+| Abency-estimat | 6 rader, lagret atskilt (3 like Semrush, 3 lavere) |
+| Volum 0 | 0 rader |
+| CPC 0 / KD 0 | 63 / 22 rader, rå leverandørverdier som ikke er validert |
+| Negative tall, KD utenfor 0–100 | 0 |
+| Kategorier | 7: finans-marked 90, teknologi-ai 77, krypto-trading 69, grunder-startups 61, penger-karriere 52, trender-analyse 13, guider-forklart 12 |
+| Fagområdeforslag | investering 63, startup 61, krypto 48, ai 37, fintech 27, daytrading 21, uten 117 |
+| Mål-URL | Tom på alle |
+| Frøord fra forrige runde | 50, alle med |
+| Leverandørintensjon og betalt konkurranse | Mangler i denne eksporten |
 
-Valgfrie felt, tomt = ukjent:
+Utfall: 374 godtatt for visning, 0 avvist, 29 ukjente. Under grensen på 1 800 rader.
 
-| Felt | Regel |
-|---|---|
-| `search_volume` | Heltall per måned; tomt, aldri 0 for «mangler» |
-| `cpc`, `cpc_currency` | Valuta påkrevd når CPC finnes |
-| `keyword_difficulty` | 0–100 |
-| `paid_competition` | 0–1 |
-| `provider_intent` | Leverandørens egen kode, uendret |
-| `editorial_category` | En av de sju eksisterende kategorinavnene |
-| `vertical` | `ai`, `krypto`, `fintech`, `investering`, `daytrading`, `startup` eller tomt |
-| `topic_slug` / `entity_slug` | Bare eksisterende slug |
-| `target_url` | Bare `https://marketrends.no/…` som svarer 200 |
-| `recommended_content_type` | Forslag, utløser ingenting |
-| `export_ref` | Filnavn/rapport-ID fra leverandøren |
+## 3. Importkontrakt
 
-Lagring i `opportunities` (én rad per normalisert søkeord):
+[FORESLÅTT] Filformatet over godtas som versjon 1: UTF-8, komma, desimalpunktum, tom celle = ukjent. CSV og JSON er samme datasett; bare én av dem importeres.
 
-- `id`: fast, utledet av normalisert søkeord + land + språk, slik at ny import oppdaterer samme rad.
+Lagring i `opportunities`, én rad per normalisert søkeord:
+
+- `id`: fast, utledet av normalisert søkeord + marked, så ny import oppdaterer samme rad.
 - `keyword`: normalisert form. `source`: `keyword_import`. `status`: `research` (aldri `new`).
-- `search_volume`, `cpc_value`, `keyword_difficulty`, `competition_score`, `search_demand_score`, `opportunity_score`: uttrykkelig tomme. Leverandørtall legges ikke i disse kolonnene, siden leverandørene kan være uenige.
-- `category`, `search_intent`, `recommended_content_type`: fra filen.
-- `topic_id` / `entity_id`: tomme i importerte rader; tilknytningen ligger i `metadata.mapping`. Slik påvirkes ikke søkeintentmotorens oppslag eller innholdsbestillingen.
-- `metadata.external_signals`: liste med én oppføring per leverandør og dato (`provider`, `keyword_original`, `retrieved_at`, `country`, `language`, `search_volume`, `cpc`, `cpc_currency`, `keyword_difficulty`, `paid_competition`, `provider_intent`, `evidence_status`, `export_ref`). Nye observasjoner legges til, eldre beholdes.
-- `metadata.mapping`: kategori, fagområde, topic/entity-slug, mål-URL, avstemmingsklasse og begrunnelse.
+- `search_volume`, `cpc_value`, `keyword_difficulty`, `competition_score`, `search_demand_score`, `opportunity_score`: uttrykkelig tomme. Leverandørtall legges ikke i disse kolonnene.
+- `category`: kategoriforslaget. `recommended_content_type`: tom til avstemmingen er godkjent.
+- `topic_id` / `entity_id`: tomme; tilknytningen ligger i `metadata.mapping`, så søkeintentmotoren og innholdsbestillingen ikke påvirkes.
+- `metadata.external_signals`: én oppføring per leverandør og uttrekksdato med `provider`, `keyword_original`, `retrieved_date`, `market`, `language`, `volume`, `cpc` + `cpc_currency: USD`, `kd`, `evidence_status`, `export_ref` (filnavn) og `zero_unvalidated` der CPC eller KD er 0. Nye uttrekk legges til, eldre beholdes.
+- `metadata.mapping`: kategoriforslag, fagområdeforslag, `mapping_status`, treff på emne/entitet, avstemmingsklasse og begrunnelse.
 - `metadata.evidence.search_demand.basis`: `external_estimate`.
 
-Normalisering: små bokstaver, trimmet, enkle mellomrom, æ/ø/å beholdes. Entall/flertall og ulike intensjoner slås ikke sammen.
+Senere leveranser kan legge til kolonnene `provider_intent` og `paid_competition` uten at kontrakten brytes.
 
-## 3. Skjemabegrensninger og valideringskrav
+## 4. Skjemabegrensninger og valideringskrav
 
 [VERIFISERT]
 
-- Tallkolonnene i `opportunities` har standardverdi 0. En import som utelater dem lagrer 0 som målt verdi. Derfor må de settes tomme uttrykkelig.
-- `status` har standardverdi `new`, som er nettopp det innholdsbestillingen plukker opp.
-- Ingen unik sperre på søkeord; bare på `id`. Uten fast `id` gir gjentatt import duplikater.
-- `compute-opportunities` og `compute-search-intents` leser maks 2 000 muligheter uten sortering. Samlet antall rader må holdes under ca. 1 800, ellers kan motorene miste egne rader og lage duplikater.
-- Adminpanelet viser 100 rader sortert på poengsum; rader uten poengsum havner øverst. Kosmetisk, men må avklares (se punkt 8).
-- `search_intents` krever mal, unik mål-slug og tall som ikke kan være tomme. Ukjent etterspørsel kan ikke uttrykkes der, så importen skriver ikke dit.
+- Tallkolonnene i `opportunities` har standardverdi 0; utelatte felt lagres som 0. De må settes tomme uttrykkelig.
+- `status` har standardverdi `new`, som er det innholdsbestillingen plukker opp.
+- Ingen unik sperre på søkeord, bare på `id`. Uten fast `id` gir gjentatt import dubletter.
+- Motorene leser maks 2 000 muligheter uten sortering. Samlet radtall må holdes under ca. 1 800.
+- Adminpanelet viser 100 rader sortert på poengsum; rader uten poengsum havner øverst.
+- `search_intents` krever mal, unik mål-slug og tall som ikke kan være tomme. Ukjent etterspørsel kan ikke uttrykkes der.
 
-[FORESLÅTT] Valideringen avviser hele filen ved: manglende påkrevd felt, ukjent leverandør/kategori/fagområde, negativt tall, KD utenfor 0–100, CPC uten valuta, dato i fremtiden, mål-URL utenfor marketrends.no, slug som ikke finnes, eller rad som ville gitt mer enn 1 800 rader totalt. Tall 0 godtas bare når leverandøren selv oppga 0.
+[FORESLÅTT] Hele filen avvises ved: manglende søkeord/marked/dato, annet marked enn NO, ukjent kategori eller fagområde, negativt tall, KD utenfor 0–100, dato i fremtiden, dublett etter normalisering, mål-URL utenfor marketrends.no, eller radtall over grensen.
 
-## 4. Søkeord til kategori og fagområde
+## 5. Kategori og fagområde
 
-[FORESLÅTT] Kan først fylles når filen er lastet opp. Regler:
+[VERIFISERT]
 
-- Kategori settes fra filen og kontrolleres mot de sju eksisterende navnene.
-- Fagområde settes bare når søkeordet treffer en sterk node i `cluster_seed_nodes` (topic eller entity). Kategori alene gir aldri fagområde.
-- De ti forskningsområdene i instruksen er arbeidsetiketter i `metadata.mapping`, ikke nye kategorier eller URL-er. Områder uten eget fagområde (cybersikkerhet, SaaS/CRM, karriere) får fagområde tomt.
-- Eksakte dubletter slås sammen til én rad; alle leverandørobservasjoner bevares.
+- Alle sju kategorier er dekket. Alle seks fagområder har forslag.
+- Bare 21 søkeord treffer en node i `cluster_seed_nodes`. 19 av dem stemmer med filens forslag.
+- 2 avvik: «datasenter» (støttenode for ai) og «resesjon» (støttenode for investering) har tomt forslag i filen.
+- 238 fagområdeforslag har ikke nodebevis og er derfor forslag, ikke medlemskap.
+- 117 søkeord uten fagområde ligger i penger-karriere (52), teknologi-ai (40), trender-analyse (13) og guider-forklart (12). Det er riktig: cybersikkerhet, SaaS/CRM og karriere har ikke eget fagområde.
 
-## 5. Avstemming mot eksisterende innhold
+[FORESLÅTT] Fagområde lagres som bekreftet bare for de 21; resten beholder `proposed_unverified`.
 
-[FORESLÅTT] Skrivebeskyttet, i denne rekkefølgen: eksakt slug/navn/alias på topic og entity → guider og sammenligninger → mål-URL og søk i GSC → artikkeltitler. Hver rad får én klasse: dekket godt nok, forbedre eksisterende, manglende emne, manglende entitet, mulig evergreen, mulig sammenligning, mulig verktøy, irrelevant intensjon eller uavklart. Ordlikhet alene gir «uavklart», aldri «dekket». GSC-tall vises i egen kolonne og blandes ikke med leverandørtall.
+## 6. Avstemming mot eksisterende innhold
 
-## 6. Skyggerangering
+[VERIFISERT] Eksakt treff på navn, alias eller slug:
 
-[FORESLÅTT] Beregnes utenfor produksjon og leveres som fil; ingenting lagres i poengkolonnene, og dagens formel står urørt.
+| Klasse | Antall | Eksempler |
+|---|---|---|
+| Eksisterende emneside | 27 | aksjer, indeksfond, inflasjon, styringsrente, kryptovaluta, daytrading, kunstig intelligens, cybersikkerhet, datasenter |
+| Eksisterende entitetsside | 8 | oslo børs, bankid, bitcoin, ethereum, solana, chatgpt, mica, crispr teknologi |
+| Eksisterende sammenligning | 1 | stripe vs vipps |
+| Uavklart | 338 | Ingen eksakt node; 316 av dem finnes heller ikke ordrett i noen artikkeltittel |
 
-- Rangering innenfor hver kategori, ikke på tvers, så små kategorier ikke forsvinner.
-- Innganger vises side om side: volum per leverandør, spredning mellom leverandører, KD, CPC, intensjon, avstemmingsklasse, GSC-synlighet.
-- Rader uten volum rangeres ikke, de listes som «ukjent».
-- CPC omregnes ikke til inntekt. KD tolkes ikke som sannsynlighet.
-- Metoden versjoneres, og resultatet merkes som estimat.
+- Tre delordstreff («fond», «ai», «saas» mot guidetitler) er regnet som uavklart; ordlikhet er ikke dekning.
+- Et eksakt treff viser at siden finnes, ikke at dekningen er god nok. Det er ikke vurdert.
+- Bare 7 søkeord finnes ordrett i GSC, alle med 0 klikk: anthropic børsnotering (15 visninger), aksjemarkedet (8), amerikanske utbytteaksjer (6), systemleverandør finans (4), utbytteaksjer (2), krypto nyheter (1), kryptovaluta (1).
+- Per kategori, eksakt / uavklart: finans-marked 14/76, krypto-trading 9/60, teknologi-ai 9/68, grunder-startups 4/57, penger-karriere 2/50, trender-analyse 1/12, guider-forklart 0/12.
 
-## 7. Akseptkriterier for tørrkjøring
+[FORESLÅTT] De 338 uavklarte fordeles manuelt på manglende emne, manglende entitet, mulig evergreen, mulig sammenligning, mulig verktøy eller irrelevant intensjon. Merkevaresøk (f.eks. bankid, chatgpt) markeres som navigasjonssøk.
 
-- 0 rader skrevet i alle tabeller; artikler 4 484 / 4 477 / 7 uendret.
-- Valideringsrapport: godkjente, avviste (med årsak) og sammenslåtte rader.
-- Ingen manglende verdi lagret som 0; ingen rad med `status = new`.
-- Alle sju kategorier og seks fagområder representert, eller mangelen forklart.
-- Antall rader under grensen på 1 800.
+## 7. Skyggerangering
+
+[FORESLÅTT] Beregnes utenfor produksjon og leveres som fil. Ingenting lagres i poengkolonnene, og dagens formel står urørt.
+
+- Rangering innenfor hver kategori, ikke på tvers. Volumet spenner fra 10 til 246 000, så en felles liste ville blitt dominert av «chatgpt» og «ai».
+- Vises side om side: Semrush-volum, Abency-volum, KD, CPC i USD, avstemmingsklasse, GSC-visninger.
+- De 29 uten volum rangeres ikke. Rader med CPC 0 eller KD 0 flagges som ikke validert.
+- CPC omregnes ikke til inntekt. KD tolkes ikke som sannsynlighet. Varianter summeres ikke.
+- Metoden versjoneres og resultatet merkes som estimat.
+
+## 8. Akseptkriterier for tørrkjøring
+
+- 0 rader skrevet; artikler 4 484 / 4 477 / 7 uendret.
+- Rapport: 374 godtatt, 0 avvist, 29 ukjente, 0 dubletter.
+- Ingen tom verdi lagret som 0; ingen rad med `status = new`; `topic_id`/`entity_id` tomme.
 - Gjentatt kjøring av samme fil gir identisk resultat.
+- Tilbakerulling: alle rader med `source = keyword_import` kan fjernes samlet uten å berøre andre rader.
 - Pilot, ledger, tidsplaner, kilder og hemmeligheter uendret; 0 AI-kall.
 
-## 8. Gjenstår før noe kan utføres
+## 9. Gjenstår
 
-- Selve filen fra ChatGPT (Semrush/Abency/HYPD), med uttrekksdato og leverandør per rad.
-- Bekreftelse på at leverandørvilkårene tillater intern lagring av eksportene.
-- Eget godkjent steg for første reelle import (dataendring i produksjon) og hvem som utfører den.
-- Avgjørelse om adminpanelets sortering: godta at importerte rader vises øverst, eller en liten visningsendring senere (krever unntak fra designfrysen).
-- Avgjørelse om tak på antall søkeord dersom datasettet er større enn 1 800.
+- Bekreftelse på at Semrush- og Abency-vilkårene tillater intern lagring av uttrekkene.
+- Leverandørintensjon og betalt konkurranse, hvis de skal med.
+- Validering av de 63 CPC-nullene og 22 KD-nullene.
+- Språk per søkeord (norsk/engelsk).
+- Manuell klassifisering av de 338 uavklarte og avgjørelse om de to fagområdeavvikene.
+- Eget godkjent steg for første reelle import, siden det er en dataendring i produksjon.
+- Avgjørelse om adminpanelets sortering: godta importerte rader øverst, eller en liten visningsendring senere (unntak fra designfrysen).
 
-Stopp her. Neste steg er opplasting av filen og en skrivebeskyttet tørrkjøring av valideringen.
+Stopp her. Ingen varige endringer er gjort.
