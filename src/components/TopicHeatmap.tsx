@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
+import { OPERATIONAL_SOURCES } from "@/lib/opportunitySources";
 
 interface Row {
   id: string;
@@ -43,7 +44,8 @@ export const TopicHeatmap = () => {
         sb.from("guides").select("topic_id"),
         sb.from("knowledge_pages").select("topic_id"),
         sb.from("comparison_pages").select("topic_id"),
-        sb.from("opportunities").select("topic_id, opportunity_score"),
+        sb.from("opportunities").select("topic_id, opportunity_score")
+          .in("source", [...OPERATIONAL_SOURCES]).not("topic_id", "is", null),
       ]);
       const map: Record<string, { g: number; k: number; c: number; opp: number }> = {};
       for (const id of ids) map[id] = { g: 0, k: 0, c: 0, opp: 0 };

@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Compass, Zap, TrendingUp, AlertTriangle, RefreshCw, Play, X } from "lucide-react";
+import { Compass, Zap, TrendingUp, AlertTriangle, RefreshCw, Play, X, Search } from "lucide-react";
+import {
+  OPERATIONAL_SOURCES, RESEARCH_SOURCE, RESEARCH_STATUS,
+  sortResearch, toResearchView, type ResearchRow, type ResearchView,
+} from "@/lib/opportunitySources";
 
 type Evidence = { basis?: string; note?: string; [key: string]: unknown };
 
@@ -59,6 +63,16 @@ const impressionsOf = (o: Opportunity) => {
   return v?.basis === "measured_first_party" && typeof v["impressions_28d"] === "number" ? v["impressions_28d"] : null;
 };
 
+const RESEARCH_PAGE = 25;
+const nb = new Intl.NumberFormat("nb-NO");
+// Unknown stays "ukjent"; a provider zero that was never validated is marked.
+const estimate = (r: ResearchView, field: "volume" | "kd" | "cpc") => {
+  const v = r[field];
+  if (v === null) return "ukjent";
+  const text = field === "cpc" ? `${v.toFixed(2)} ${r.cpcCurrency ?? ""}`.trim() : nb.format(v);
+  return r.unvalidatedZeros.includes(field) ? `${text} (ikke validert)` : text;
+};
+
 const scoreColor = (n: number) =>
   n >= 70 ? "bg-emerald-100 text-emerald-800"
   : n >= 50 ? "bg-amber-100 text-amber-800"
@@ -69,15 +83,30 @@ export const OpportunityCenter = () => {
   const [loading, setLoading] = useState(false);
   const [computing, setComputing] = useState(false);
   const [orchestrating, setOrchestrating] = useState(false);
+  const [research, setResearch] = useState<ResearchView[]>([]);
+  const [researchCategory, setResearchCategory] = useState("");
+  const [researchLimit, setResearchLimit] = useState(RESEARCH_PAGE);
 
   const load = async () => {
     setLoading(true);
-    const { data } = await supabase
-      .from("opportunities")
-      .select("*")
-      .order("opportunity_score", { ascending: false })
-      .limit(100);
-    setItems((data as Opportunity[]) || []);
+    // Operative opportunities and imported keyword research are read apart, so
+    // research rows without a score can never crowd out the engine's own list.
+    const [operative, imported] = await Promise.all([
+      supabase
+        .from("opportunities")
+        .select("*")
+        .in("source", [...OPERATIONAL_SOURCES])
+        .order("opportunity_score", { ascending: false, nullsFirst: false })
+        .limit(100),
+      supabase
+        .from("opportunities")
+        .select("id, keyword, category, source, status, metadata")
+        .eq("source", RESEARCH_SOURCE)
+        .eq("status", RESEARCH_STATUS)
+        .limit(1000),
+    ]);
+    setItems((operative.data as Opportunity[] | null) ?? []);
+    setResearch(sortResearch(((imported.data as ResearchRow[] | null) ?? []).map(toResearchView)));
     setLoading(false);
   };
 
@@ -133,6 +162,12 @@ export const OpportunityCenter = () => {
     .sort((a, b) => (impressionsOf(b) ?? 0) - (impressionsOf(a) ?? 0))
     .slice(0, 8);
   const gaps = [...items].filter((i) => i.coverage_score !== null && i.coverage_score < 30).slice(0, 8);
+
+  const researchCategories = useMemo(
+    () => [...new Set(research.map((r) => r.category).filter((c): c is string => !!c))].sort(),
+    [research],
+  );
+  const researchVisible = researchCategory ? research.filter((r) => r.category === researchCategory) : research;
 
   const renderRow = (o: Opportunity) => (
     <div key={o.id} className="flex items-center justify-between gap-2 py-2 border-b border-border/60 last:border-0">
@@ -242,6 +277,77 @@ export const OpportunityCenter = () => {
             {measuredVisibility.length === 0
               ? <p className="text-sm text-muted-foreground">Ingen målte visninger for disse sidene ennå.</p>
               : measuredVisibility.map(renderRow)}
+          </CardContent>
+        </Card>
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Search className="h-4 w-4" /> Søkeordsresearch (kun observasjon)
+              </CardTitle>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Kategori
+                <select
+                  className="rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground"
+                  value={researchCategory}
+                  onChange={(e) => { setResearchCategory(e.target.value); setResearchLimit(RESEARCH_PAGE); }}
+                >
+                  <option value="">Alle ({research.length})</option>
+                  {researchCategories.map((c) => (
+                    <option key={c} value={c}>{c} ({research.filter((r) => r.category === c).length})</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Importerte leverandørestimater for Norge, sortert etter estimert volum. Ikke målt trafikk,
+              ikke del av mulighetslisten over, og utløser aldri innholdsproduksjon.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {researchVisible.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Ingen importerte søkeord.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-[11px] text-muted-foreground">
+                    <tr className="border-b border-border/60">
+                      <th className="py-2 pr-3 font-medium">Søkeord</th>
+                      <th className="py-2 pr-3 font-medium">Kategori</th>
+                      <th className="py-2 pr-3 font-medium">Fagområde</th>
+                      <th className="py-2 pr-3 font-medium text-right">Volum (Semrush)</th>
+                      <th className="py-2 pr-3 font-medium text-right">KD</th>
+                      <th className="py-2 pr-3 font-medium text-right">CPC</th>
+                      <th className="py-2 pr-3 font-medium text-right">Volum (Abency)</th>
+                      <th className="py-2 font-medium">Eksisterende side</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {researchVisible.slice(0, researchLimit).map((r) => (
+                      <tr key={r.id} className="border-b border-border/60 last:border-0">
+                        <td className="py-2 pr-3 font-medium">{r.keyword}</td>
+                        <td className="py-2 pr-3 text-muted-foreground">{r.category ?? "–"}</td>
+                        <td className="py-2 pr-3 text-muted-foreground">
+                          {r.vertical ? `${r.vertical}${r.verticalConfirmed ? "" : " (forslag)"}` : "–"}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{estimate(r, "volume")}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{estimate(r, "kd")}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{estimate(r, "cpc")}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          {r.abencyVolume === null ? "–" : nb.format(r.abencyVolume)}
+                        </td>
+                        <td className="py-2 text-muted-foreground">{r.existingPage ?? "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {researchVisible.length > researchLimit && (
+              <Button size="sm" variant="outline" className="mt-3" onClick={() => setResearchLimit(researchVisible.length)}>
+                Vis alle {researchVisible.length}
+              </Button>
+            )}
           </CardContent>
         </Card>
       </div>
