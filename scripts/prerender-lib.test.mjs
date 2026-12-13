@@ -28,5 +28,5 @@ test("non-sitemap variant keeps its React canonical, not the homepage", () => {
   expect(html).not.toContain('href="https://marketrends.no/"');
 });
 test("standalone public pages are listed for sitemap and prerender", () => {
-  expect(PUBLIC_STATIC).toEqual(["/academy", "/tools", "/trending", "/newsletter"]);
+  expect(PUBLIC_STATIC).toEqual(["/academy", "/tools", "/tools/renters-rente-kalkulator", "/trending", "/newsletter"]);
 });

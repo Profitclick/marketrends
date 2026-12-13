@@ -73,6 +73,7 @@ export async function prerender(outDir, base, key, io = fs) {
   const STATIC = [
     ["/academy", "Markettrends Academy – Lær finans, AI og entreprenørskap", "Lær finans, AI og entreprenørskap", "Academy", "Norsk læringshub for finans, AI, SaaS, krypto og entreprenørskap. Strukturerte guider og kunnskapssider basert på dagsaktuelle nyheter."],
     ["/tools", "Verktøy – Kalkulatorer for finans, SaaS og startup", "Kalkulatorer og verktøy", "Verktøy", "Praktiske norske kalkulatorer for investering, SaaS-verdsettelse, runway, burn rate, AI ROI og mer. Bygget for grunnleggere og investorer."],
+    ["/tools/renters-rente-kalkulator", "Renters rente-kalkulator – beregn sparing og avkastning", "Renters rente-kalkulator", "Renters rente-kalkulator", "Regn ut hvordan startkapital og månedlig sparing vokser med renters rente. Se sluttverdi, sum innskudd og avkastning år for år, med åpen regnemetode."],
     ["/trending", "Mest omtalt – temaer og aktører i dekningen vår", "Mest omtalt", "Mest omtalt", "Oversikt over de nyeste sakene og de mest omtalte temaene og aktørene i Marketrends sin dekning av finans, krypto, AI og teknologi."],
     ["/newsletter", "Newsletter Center – temabaserte nyhetsbrev | Marketrends", "Nyhetsbrev", "Nyhetsbrev", "Meld deg på Marketrends sine temabaserte nyhetsbrev innen AI, krypto, fintech, startup, investering og trading."],
   ];

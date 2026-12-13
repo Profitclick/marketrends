@@ -50,5 +50,5 @@ export const sitemapIndex = (files) =>
   `\n</sitemapindex>\n`;
 
 // Indexable public pages outside DB-driven hubs; each must also be prerendered.
-export const PUBLIC_STATIC = ["/academy", "/tools", "/trending", "/newsletter"];
+export const PUBLIC_STATIC = ["/academy", "/tools", "/tools/renters-rente-kalkulator", "/trending", "/newsletter"];
 export const dedupeIntents = (rows) => { const seen = new Set(); return rows.filter((r) => r.target_slug && !r.target_slug.includes("/") && !seen.has(r.target_slug) && seen.add(r.target_slug)); };

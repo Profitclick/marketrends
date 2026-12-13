@@ -1,20 +1,10 @@
 import { Navigation } from "@/components/Navigation";
 import { NewsFooter } from "@/components/NewsFooter";
 import { SEOHead } from "@/components/SEOHead";
-import { Calculator, Wallet, TrendingUp, Briefcase, Brain, PieChart, Target, Users } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { TOOLS } from "@/lib/tools/registry";
 
 const BASE = "https://marketrends.no";
-
-const TOOLS = [
-  { icon: Wallet, name: "Krypto-posisjonskalkulator", desc: "Beregn riktig posisjonstørrelse basert på risiko.", status: "Kommer" },
-  { icon: TrendingUp, name: "Startup runway-kalkulator", desc: "Hvor lenge holder kassen? Beregn runway og burn.", status: "Kommer" },
-  { icon: Calculator, name: "Burn rate-kalkulator", desc: "Månedlig forbrenning av kapital.", status: "Kommer" },
-  { icon: Briefcase, name: "SaaS-verdsettelseskalkulator", desc: "ARR × multiple basert på vekst og marginer.", status: "Kommer" },
-  { icon: Brain, name: "AI ROI-kalkulator", desc: "Beregn avkastning på AI-investering.", status: "Kommer" },
-  { icon: Users, name: "Grunderegenkapital-kalkulator", desc: "Fordel cap table mellom grunnleggere.", status: "Kommer" },
-  { icon: PieChart, name: "LTV-kalkulator", desc: "Livstidsverdi per kunde.", status: "Kommer" },
-  { icon: Target, name: "CAC-kalkulator", desc: "Kundeanskaffelseskostnad og payback-tid.", status: "Kommer" },
-];
 
 export default function Tools() {
   return (
@@ -34,16 +24,24 @@ export default function Tools() {
         </header>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {TOOLS.map(({ icon: Icon, name, desc, status }) => (
-            <div key={name} className="border-t-2 border-foreground pt-4">
-              <div className="flex items-center justify-between mb-2">
-                <Icon className="h-5 w-5 text-destructive" />
-                <span className="text-[10px] uppercase tracking-widest text-muted-foreground" style={{ fontFamily: "'Inter', sans-serif" }}>{status}</span>
-              </div>
-              <h3 className="text-lg font-bold leading-tight mb-2">{name}</h3>
-              <p className="text-sm text-muted-foreground">{desc}</p>
-            </div>
-          ))}
+          {TOOLS.map((tool) => {
+            const Icon = tool.icon;
+            const body = (
+              <>
+                <div className="flex items-center justify-between mb-2">
+                  <Icon className="h-5 w-5 text-destructive" />
+                  <span className="text-[10px] uppercase tracking-widest text-muted-foreground" style={{ fontFamily: "'Inter', sans-serif" }}>{tool.status === "live" ? "Tilgjengelig" : "Kommer"}</span>
+                </div>
+                <h3 className="text-lg font-bold leading-tight mb-2 group-hover:underline">{tool.name}</h3>
+                <p className="text-sm text-muted-foreground">{tool.description}</p>
+              </>
+            );
+            return tool.status === "live" ? (
+              <Link key={tool.name} to="/tools/$slug" params={{ slug: tool.slug }} className="group block border-t-2 border-foreground pt-4">{body}</Link>
+            ) : (
+              <div key={tool.name} className="border-t-2 border-foreground pt-4">{body}</div>
+            );
+          })}
         </div>
       </main>
       <NewsFooter />

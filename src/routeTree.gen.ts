@@ -35,6 +35,7 @@ import { Route as IntentSlugRouteImport } from './routes/intent.$slug'
 import { Route as KategoriSlugRouteImport } from './routes/kategori.$slug'
 import { Route as KnowledgeSlugRouteImport } from './routes/knowledge.$slug'
 import { Route as RessurserTypeRouteImport } from './routes/ressurser.$type'
+import { Route as ToolsSlugRouteImport } from './routes/tools_.$slug'
 import { Route as TopicSlugRouteImport } from './routes/topic.$slug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -167,6 +168,11 @@ const RessurserTypeRoute = RessurserTypeRouteImport.update({
   path: '/$type',
   getParentRoute: () => RessurserRoute,
 } as any)
+const ToolsSlugRoute = ToolsSlugRouteImport.update({
+  id: '/tools_/$slug',
+  path: '/tools/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TopicSlugRoute = TopicSlugRouteImport.update({
   id: '/topic/$slug',
   path: '/topic/$slug',
@@ -200,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/kategori/$slug': typeof KategoriSlugRoute
   '/knowledge/$slug': typeof KnowledgeSlugRoute
   '/ressurser/$type': typeof RessurserTypeRoute
+  '/tools/$slug': typeof ToolsSlugRoute
   '/topic/$slug': typeof TopicSlugRoute
 }
 export interface FileRoutesByTo {
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/kategori/$slug': typeof KategoriSlugRoute
   '/knowledge/$slug': typeof KnowledgeSlugRoute
   '/ressurser/$type': typeof RessurserTypeRoute
+  '/tools/$slug': typeof ToolsSlugRoute
   '/topic/$slug': typeof TopicSlugRoute
 }
 export interface FileRoutesById {
@@ -259,6 +267,7 @@ export interface FileRoutesById {
   '/kategori/$slug': typeof KategoriSlugRoute
   '/knowledge/$slug': typeof KnowledgeSlugRoute
   '/ressurser/$type': typeof RessurserTypeRoute
+  '/tools_/$slug': typeof ToolsSlugRoute
   '/topic/$slug': typeof TopicSlugRoute
 }
 export interface FileRouteTypes {
@@ -290,6 +299,7 @@ export interface FileRouteTypes {
     | '/kategori/$slug'
     | '/knowledge/$slug'
     | '/ressurser/$type'
+    | '/tools/$slug'
     | '/topic/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -319,6 +329,7 @@ export interface FileRouteTypes {
     | '/kategori/$slug'
     | '/knowledge/$slug'
     | '/ressurser/$type'
+    | '/tools/$slug'
     | '/topic/$slug'
   id:
     | '__root__'
@@ -348,6 +359,7 @@ export interface FileRouteTypes {
     | '/kategori/$slug'
     | '/knowledge/$slug'
     | '/ressurser/$type'
+    | '/tools_/$slug'
     | '/topic/$slug'
   fileRoutesById: FileRoutesById
 }
@@ -377,6 +389,7 @@ export interface RootRouteChildren {
   IntentSlugRoute: typeof IntentSlugRoute
   KategoriSlugRoute: typeof KategoriSlugRoute
   KnowledgeSlugRoute: typeof KnowledgeSlugRoute
+  ToolsSlugRoute: typeof ToolsSlugRoute
   TopicSlugRoute: typeof TopicSlugRoute
 }
 
@@ -564,6 +577,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RessurserTypeRouteImport
       parentRoute: typeof RessurserRoute
     }
+    '/tools_/$slug': {
+      id: '/tools_/$slug'
+      path: '/tools/$slug'
+      fullPath: '/tools/$slug'
+      preLoaderRoute: typeof ToolsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/topic/$slug': {
       id: '/topic/$slug'
       path: '/topic/$slug'
@@ -612,6 +632,7 @@ const rootRouteChildren: RootRouteChildren = {
   IntentSlugRoute: IntentSlugRoute,
   KategoriSlugRoute: KategoriSlugRoute,
   KnowledgeSlugRoute: KnowledgeSlugRoute,
+  ToolsSlugRoute: ToolsSlugRoute,
   TopicSlugRoute: TopicSlugRoute,
 }
 export const routeTree = rootRouteImport
