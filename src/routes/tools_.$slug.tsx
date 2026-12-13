@@ -1,6 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { CompoundInterestPage } from "@/components/tools/CompoundInterestPage";
-import { COMPOUND_INTEREST_SLUG, getLiveTool, toolFaqSchema } from "@/lib/tools/registry";
+import { SalaryPage } from "@/components/tools/SalaryPage";
+import { SavingsGoalPage } from "@/components/tools/SavingsGoalPage";
+import { COMPOUND_INTEREST_SLUG, SALARY_SLUG, SAVINGS_GOAL_SLUG, getLiveTool, toolFaqSchema } from "@/lib/tools/registry";
 import { toTanStackHead } from "@/lib/routeHead";
 
 const SITE_URL = "https://marketrends.no";
@@ -33,5 +35,7 @@ function ToolRoute() {
   const { slug } = Route.useParams();
   const tool = getLiveTool(slug);
   if (tool?.slug === COMPOUND_INTEREST_SLUG) return <CompoundInterestPage tool={tool} />;
+  if (tool?.slug === SAVINGS_GOAL_SLUG) return <SavingsGoalPage tool={tool} />;
+  if (tool?.slug === SALARY_SLUG) return <SalaryPage tool={tool} />;
   return null;
 }

@@ -36,6 +36,7 @@ export function CompoundInterestPage({ tool }: { tool: LiveTool }) {
           <li><Link to="/topic/$slug" params={{ slug: "pensjonssparing" }}>Tema: Pensjonssparing</Link></li>
           <li><Link to="/topic/$slug" params={{ slug: "etf-borsnoterte-fond" }}>Tema: ETF (børsnoterte fond)</Link></li>
           <li><Link to="/topic/$slug" params={{ slug: "avkastning-pa-investering-roi" }}>Tema: Avkastning på investering (ROI)</Link></li>
+          <li><Link to="/tools/$slug" params={{ slug: "sparekalkulator" }}>Sparekalkulator: hvor mye må du spare for å nå et mål?</Link></li>
           <li><Link to="/tools">Alle verktøy</Link></li>
         </>
       }

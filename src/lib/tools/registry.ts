@@ -1,5 +1,5 @@
 // Ett register for alle verktøy: /tools-oversikten, ruten /tools/$slug og sidens metadata leser herfra.
-import { Brain, Briefcase, Calculator, Percent, PieChart, Target, TrendingUp, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Banknote, Brain, Briefcase, Calculator, Percent, PieChart, PiggyBank, Target, TrendingUp, Users, Wallet, type LucideIcon } from "lucide-react";
 
 export interface ToolFaq { q: string; a: string }
 
@@ -17,6 +17,8 @@ export interface LiveTool {
 export type Tool = PlannedTool | LiveTool;
 
 export const COMPOUND_INTEREST_SLUG = "renters-rente-kalkulator";
+export const SAVINGS_GOAL_SLUG = "sparekalkulator";
+export const SALARY_SLUG = "lonnskalkulator";
 
 export const TOOLS: Tool[] = [
   {
@@ -44,6 +46,66 @@ export const TOOLS: Tool[] = [
       {
         q: "Er avkastningen i kalkulatoren en prognose?",
         a: "Nei. Avkastningen er en forutsetning du selv velger, og den holdes lik hvert år. I virkeligheten svinger avkastningen fra år til år, og aksjer og fond kan falle i verdi.",
+      },
+    ],
+  },
+  {
+    status: "live",
+    slug: SAVINGS_GOAL_SLUG,
+    icon: PiggyBank,
+    name: "Sparekalkulator",
+    description: "Finn ut hvor mye du må spare hver måned for å nå et sparemål innen en gitt tid.",
+    metaTitle: "Sparekalkulator – hvor mye må du spare hver måned?",
+    metaDescription:
+      "Regn ut hvor mye du må spare hver måned for å nå et sparemål. Legg inn målbeløp, startkapital, sparetid og forventet avkastning, og se utviklingen år for år.",
+    faq: [
+      {
+        q: "Hvor mye må jeg spare i måneden for å nå sparemålet?",
+        a: "Det avhenger av målbeløpet, hva du har fra før, hvor lang tid du har og hvilken avkastning du regner med. Kalkulatoren trekker fra det startkapitalen vokser til, og fordeler resten på like månedlige innskudd. Beløpet rundes opp til nærmeste hele krone, slik at målet nås.",
+      },
+      {
+        q: "Hva er forskjellen på sparekalkulatoren og renters rente-kalkulatoren?",
+        a: "Sparekalkulatoren regner baklengs: du oppgir målet, og får vite hvor mye du må spare hver måned. Renters rente-kalkulatoren regner forlengs: du oppgir hvor mye du sparer, og får vite hva beløpet vokser til.",
+      },
+      {
+        q: "Hva skjer hvis jeg regner med null avkastning?",
+        a: "Da er det månedlige sparebeløpet rett og slett det som mangler, delt på antall måneder. Mangler du 120 000 kr og har ti år på deg, må du spare 1 000 kr i måneden.",
+      },
+      {
+        q: "Tar sparekalkulatoren hensyn til skatt, gebyrer og inflasjon?",
+        a: "Nei. Beregningen er nominell og før skatt, uten forvaltningsgebyrer og prisstigning. Avkastningen er en forutsetning du selv velger, og den holdes lik hvert år. Den er ikke en prognose.",
+      },
+    ],
+  },
+  {
+    status: "live",
+    slug: SALARY_SLUG,
+    icon: Banknote,
+    name: "Lønnskalkulator",
+    description: "Regn om brutto lønn mellom timelønn, ukelønn, månedslønn og årslønn, med overtidstillegg.",
+    metaTitle: "Lønnskalkulator – regn om timelønn, månedslønn og årslønn",
+    metaDescription:
+      "Regn om brutto lønn mellom timelønn, ukelønn, månedslønn og årslønn. Velg arbeidstid per uke, og se overtidstillegg på 40, 50 og 100 prosent og feriepenger.",
+    faq: [
+      {
+        q: "Hvordan regner jeg om årslønn til timelønn?",
+        a: "Del årslønnen på avtalte timer per år. Avtalte timer er arbeidstiden per uke ganget med 52 uker. Med 37,5 timer i uken blir det 1 950 timer, og en årslønn på 585 000 kr gir da 300 kr per time.",
+      },
+      {
+        q: "Er 1 950 timer et lovfestet årsverk?",
+        a: "Nei. 1 950 timer er bare 37,5 timer ganget med 52 uker, og 37,5 timer er vanlig i mange tariffavtaler. Arbeidsmiljøloven setter grensen for alminnelig arbeidstid til 40 timer i uken. Din arbeidsavtale eller tariffavtale avgjør hva som gjelder for deg, og derfor kan du endre arbeidstiden i kalkulatoren.",
+      },
+      {
+        q: "Hvor stort er overtidstillegget?",
+        a: "Loven krever et tillegg på minst 40 prosent av timelønnen for overtidsarbeid. Høyere satser, ofte 50 eller 100 prosent, følger av tariffavtale eller arbeidsavtale. Kalkulatoren viser alle tre satsene, men den avgjør ikke hvilken sats du har krav på.",
+      },
+      {
+        q: "Er feriepenger med i årslønnen i kalkulatoren?",
+        a: "Nei. Feriepenger regnes ikke automatisk inn. Oppgir du et feriepengegrunnlag, regner kalkulatoren feriepengene for seg, som grunnlaget ganget med satsen du velger. Lovens sats er 10,2 prosent, og 12 prosent er vanlig når arbeidstakeren har avtalt fem uker ferie.",
+      },
+      {
+        q: "Viser lønnskalkulatoren nettolønn?",
+        a: "Nei. Alle beløp er brutto, altså før skatt og andre trekk. Kalkulatoren regner ikke ut skatt eller utbetalt lønn.",
       },
     ],
   },

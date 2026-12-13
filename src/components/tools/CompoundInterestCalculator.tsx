@@ -35,7 +35,7 @@ function summaryText(values: CompoundInput, result: CompoundResult): string {
   ].join("\n").replace(/\u00a0/g, " ");
 }
 
-function GrowthChart({ result }: { result: CompoundResult }) {
+export function GrowthChart({ result }: { result: CompoundResult }) {
   const W = 640, H = 220, padBottom = 26, padTop = 6;
   const n = result.yearly.length;
   const max = Math.max(result.finalValue, 1);
@@ -70,6 +70,34 @@ function GrowthChart({ result }: { result: CompoundResult }) {
         <span>Vannrett akse: år</span>
       </figcaption>
     </figure>
+  );
+}
+
+export function YearTable({ result }: { result: CompoundResult }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm tabular-nums">
+        <caption className="mb-2 text-left text-[11px] font-bold uppercase tracking-widest text-muted-foreground" style={labelFont}>Utvikling år for år</caption>
+        <thead>
+          <tr className="border-b-2 border-foreground text-left">
+            <th scope="col" className="py-2 pr-4 font-semibold">År</th>
+            <th scope="col" className="py-2 pr-4 text-right font-semibold">Sum innskudd</th>
+            <th scope="col" className="py-2 pr-4 text-right font-semibold">Avkastning</th>
+            <th scope="col" className="py-2 text-right font-semibold">Verdi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {result.yearly.map((y) => (
+            <tr key={y.year} className="border-b border-border">
+              <th scope="row" className="py-2 pr-4 text-left font-normal">{y.year}</th>
+              <td className="py-2 pr-4 text-right">{formatKr(y.contributions)}</td>
+              <td className="py-2 pr-4 text-right">{formatKr(y.growth)}</td>
+              <td className="py-2 text-right font-semibold">{formatKr(y.value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -139,29 +167,7 @@ export function CompoundInterestCalculator() {
 
             <GrowthChart result={result} />
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm tabular-nums">
-                <caption className="mb-2 text-left text-[11px] font-bold uppercase tracking-widest text-muted-foreground" style={labelFont}>Utvikling år for år</caption>
-                <thead>
-                  <tr className="border-b-2 border-foreground text-left">
-                    <th scope="col" className="py-2 pr-4 font-semibold">År</th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">Sum innskudd</th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">Avkastning</th>
-                    <th scope="col" className="py-2 text-right font-semibold">Verdi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.yearly.map((y) => (
-                    <tr key={y.year} className="border-b border-border">
-                      <th scope="row" className="py-2 pr-4 text-left font-normal">{y.year}</th>
-                      <td className="py-2 pr-4 text-right">{formatKr(y.contributions)}</td>
-                      <td className="py-2 pr-4 text-right">{formatKr(y.growth)}</td>
-                      <td className="py-2 text-right font-semibold">{formatKr(y.value)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <YearTable result={result} />
           </div>
         ) : (
           <p className="border-t-2 border-foreground pt-3 text-muted-foreground">Rett opp feltene som er markert, så vises beregningen her.</p>
