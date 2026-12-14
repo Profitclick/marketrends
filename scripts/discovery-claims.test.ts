@@ -5,7 +5,7 @@ import {
   BASIS_DATA_SOURCE, MEASURED_READERSHIP_SOURCES, READERSHIP_CLAIMS,
   discoveryLabel, discoveryNote, type RankingBasis,
 } from "../src/lib/discoveryLabels";
-import { HOMEPAGE_CATEGORIES, planHomepage } from "../src/lib/homepagePlan";
+import { HOMEPAGE_CATEGORIES, TIMELINE_SIZE, planHomepage } from "../src/lib/homepagePlan";
 
 // GATE 1: a public heading may only claim what the ranking behind it measures.
 // The tests tie each heading to the data source of the list it sits on; they do
@@ -69,7 +69,7 @@ describe("discovery headings match their data source", () => {
   });
 
   test("labels for proxies do not claim readership, popularity or editorial selection", () => {
-    for (const basis of ["semantic_relations", "internal_coverage", "recency"] as const) {
+    for (const basis of ["semantic_relations", "internal_coverage", "recency", "timeline"] as const) {
       for (const window of ["day", "week", "none"] as const) {
         const label = `${discoveryLabel(basis, window)} ${discoveryNote(basis)}`.toLowerCase();
         expect(label).not.toMatch(/\blest\b|populær|redaktør|editor/);
@@ -123,37 +123,38 @@ describe("homepage plan", () => {
     }));
 
   test("no article appears in two primary sections", () => {
-    const plan = planHomepage(make(120), NOW);
-    const ids = [...plan.hero, ...plan.headlines, ...plan.categories.flatMap((c) => c.articles), ...plan.last24Hours, ...plan.more].map((a) => a.id);
+    const plan = planHomepage(make(120));
+    const ids = [...plan.hero, ...plan.headlines, ...plan.timeline, ...plan.categories.flatMap((c) => c.articles), ...plan.more].map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(plan.hero.length).toBe(4);
     expect(plan.headlines.length).toBe(6);
   });
 
-  test("order is hero, then headlines, then categories in the fixed order", () => {
-    const plan = planHomepage(make(120), NOW);
+  test("order is hero, then headlines, then the timeline, then categories in the fixed order", () => {
+    const plan = planHomepage(make(120));
     expect(plan.hero.map((a) => a.id)).toEqual(["a0", "a1", "a2", "a3"]);
     expect(plan.headlines[0]!.id).toBe("a4");
+    expect(plan.timeline.map((a) => a.id)).toEqual(Array.from({ length: TIMELINE_SIZE }, (_, i) => `a${10 + i}`));
     expect(plan.categories.map((c) => c.name)).toEqual(cats);
   });
 
   test("a category never borrows articles from another one, and empty categories are dropped", () => {
     const only = make(40).filter((a) => a.category === cats[0] || a.category === cats[1]);
-    const plan = planHomepage(only, NOW);
+    const plan = planHomepage(only);
     for (const c of plan.categories) for (const a of c.articles) expect(a.category).toBe(c.name);
     expect(plan.categories.every((c) => c.articles.length > 0)).toBe(true);
     expect(plan.categories.length).toBeLessThanOrEqual(2);
   });
 
-  test("an old archive yields no last-24-hours section", () => {
+  test("a quiet period still fills the timeline with the newest remaining stories", () => {
     const old = make(60).map((a) => ({ ...a, created_at: "2026-11-09T00:00:00Z" }));
-    const plan = planHomepage(old, NOW);
-    expect(plan.last24Hours).toEqual([]);
+    const plan = planHomepage(old);
+    expect(plan.timeline.length).toBe(TIMELINE_SIZE);
     expect(plan.hero.length).toBe(4);
   });
 
   test("an empty archive yields empty sections, not an error", () => {
-    const plan = planHomepage([], NOW);
-    expect(plan).toEqual({ hero: [], headlines: [], categories: [], last24Hours: [], more: [] });
+    const plan = planHomepage([]);
+    expect(plan).toEqual({ hero: [], headlines: [], timeline: [], categories: [], more: [] });
   });
 });

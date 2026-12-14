@@ -15,14 +15,16 @@ interface Article {
 
 interface HeroSectionProps {
   articles: Article[];
+  /** Lead image chosen by the page, so no other section repeats it. */
+  imageUrl?: string;
 }
 
-export const HeroSection = ({ articles }: HeroSectionProps) => {
+export const HeroSection = ({ articles, imageUrl: pageImageUrl }: HeroSectionProps) => {
   if (articles.length === 0) return null;
 
   const mainArticle = articles[0];
   const secondaryArticles = articles.slice(1, 4);
-  const imageUrl = cardImage(mainArticle, 0);
+  const imageUrl = pageImageUrl || cardImage(mainArticle, 0);
 
   return (
     <section className="mb-14 md:mb-16" aria-label="Toppsaker">

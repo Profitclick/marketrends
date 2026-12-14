@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { ArticleCard } from "./ArticleCard";
+import type { ResolvedArticleImage } from "@/utils/articleImages";
 
 interface Article {
   id: string;
@@ -17,9 +18,10 @@ interface CategoryBlockProps {
   category: string;
   articles: Article[];
   categorySlug: string;
+  leadImage?: ResolvedArticleImage;
 }
 
-export const CategoryBlock = ({ category, articles, categorySlug }: CategoryBlockProps) => {
+export const CategoryBlock = ({ category, articles, categorySlug, leadImage }: CategoryBlockProps) => {
   if (articles.length === 0) return null;
 
   const leadArticle = articles[0];
@@ -50,7 +52,7 @@ export const CategoryBlock = ({ category, articles, categorySlug }: CategoryBloc
       {/* Image-led lead, text-led follow-ups */}
       <div className="grid lg:grid-cols-3 gap-6 lg:gap-8">
         <div className="lg:col-span-1">
-          <ArticleCard article={leadArticle} index={0} size="large" showIngress />
+          <ArticleCard article={leadArticle} index={0} size="large" showIngress imageUrl={leadImage?.src} fallbackImageUrl={leadImage?.fallbackSrc} />
         </div>
         {gridArticles.map((article, idx) => (
           <div key={article.id} className="lg:col-span-1">

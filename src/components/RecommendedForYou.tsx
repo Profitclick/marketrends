@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Sparkles } from "lucide-react";
-import { cardImage } from "@/utils/articleImages";
+import { cardImage, type ImageLedger } from "@/utils/articleImages";
 import {
   getReadingHistory,
   recentReadCategories,
@@ -22,19 +22,25 @@ interface Article {
 interface Props {
   limit?: number;
   excludeId?: string;
+  /** Articles already shown elsewhere on the page. */
+  excludeIds?: string[];
+  /** The page's image ledger, so these cards repeat no image shown elsewhere. */
+  imageLedger?: ImageLedger;
 }
 
 // Personalised, no-auth recommendations.
 // 1. If we have a last-read article id, fetch its semantic relations.
 // 2. Otherwise fall back to most recent articles in categories the user reads.
 // 3. Otherwise show latest published articles.
-export const RecommendedForYou = ({ limit = 4, excludeId }: Props) => {
+export const RecommendedForYou = ({ limit = 4, excludeId, excludeIds, imageLedger }: Props) => {
+  const excludeKey = (excludeIds ?? []).join(",");
   const [items, setItems] = useState<Article[]>([]);
   const [hasHistory, setHasHistory] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const shown = new Set(excludeKey ? excludeKey.split(",") : []);
       const history = getReadingHistory();
       const seen = recentReadSlugs();
       const cats = recentReadCategories(3);
@@ -57,7 +63,7 @@ export const RecommendedForYou = ({ limit = 4, excludeId }: Props) => {
             .select("id, slug, title, category, image_url, meta_description, created_at, published")
             .in("id", relIds)
             .eq("published", true);
-          picked = (data || []).filter((a: any) => !seen.has(a.slug) && a.id !== excludeId);
+          picked = (data || []).filter((a: any) => !seen.has(a.slug) && a.id !== excludeId && !shown.has(a.id));
         }
       }
 
@@ -70,7 +76,7 @@ export const RecommendedForYou = ({ limit = 4, excludeId }: Props) => {
           .order("created_at", { ascending: false })
           .limit(limit * 3);
         const extras = (data || []).filter(
-          (a: any) => !seen.has(a.slug) && a.id !== excludeId && !picked.find((p) => p.id === a.id),
+          (a: any) => !seen.has(a.slug) && a.id !== excludeId && !shown.has(a.id) && !picked.find((p) => p.id === a.id),
         );
         picked = [...picked, ...extras];
       }
@@ -81,9 +87,9 @@ export const RecommendedForYou = ({ limit = 4, excludeId }: Props) => {
           .select("id, slug, title, category, image_url, meta_description, created_at, published")
           .eq("published", true)
           .order("created_at", { ascending: false })
-          .limit(limit * 3);
+          .limit(limit * 3 + shown.size);
         const extras = (data || []).filter(
-          (a: any) => !seen.has(a.slug) && a.id !== excludeId && !picked.find((p) => p.id === a.id),
+          (a: any) => !seen.has(a.slug) && a.id !== excludeId && !shown.has(a.id) && !picked.find((p) => p.id === a.id),
         );
         picked = [...picked, ...extras];
       }
@@ -93,7 +99,9 @@ export const RecommendedForYou = ({ limit = 4, excludeId }: Props) => {
     return () => {
       cancelled = true;
     };
-  }, [limit, excludeId]);
+  }, [limit, excludeId, excludeKey]);
+
+  const images = useMemo(() => imageLedger?.resolve("recommended", items), [imageLedger, items]);
 
   if (!items.length) return null;
 
@@ -119,7 +127,7 @@ export const RecommendedForYou = ({ limit = 4, excludeId }: Props) => {
           <Link key={a.id} to={`/${a.slug}`} className="group block">
             <div className="overflow-hidden mb-2.5">
               <img
-                src={cardImage(a, i)}
+                src={images?.get(a.id)?.src ?? cardImage(a, i)}
                 alt=""
                 loading="lazy"
                 className="w-full aspect-[4/3] object-cover group-hover:scale-[1.02] transition-transform duration-500"

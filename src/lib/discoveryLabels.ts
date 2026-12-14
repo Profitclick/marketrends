@@ -5,7 +5,8 @@ export type RankingBasis =
   | "measured_readership" // per-article reader counts from a registered source
   | "semantic_relations" // number of related-article links (article_relations)
   | "internal_coverage" // how often our own archive covers a topic (topics.trending_score)
-  | "recency"; // newest first, nothing else
+  | "recency" // newest first, nothing else
+  | "timeline"; // newest first, shown with each story's publication time
 
 export type RankingWindow = "day" | "week" | "none";
 
@@ -22,6 +23,7 @@ export const BASIS_DATA_SOURCE: Record<RankingBasis, readonly string[]> = {
   semantic_relations: ["article_relations"],
   internal_coverage: ["trending_score"],
   recency: [],
+  timeline: [],
 };
 
 const LABELS: Record<RankingBasis, Record<RankingWindow, string>> = {
@@ -45,6 +47,11 @@ const LABELS: Record<RankingBasis, Record<RankingWindow, string>> = {
     week: "Flere nyheter",
     none: "Flere nyheter",
   },
+  timeline: {
+    day: "Siste nytt",
+    week: "Siste nytt",
+    none: "Siste nytt",
+  },
 };
 
 const NOTES: Record<RankingBasis, string> = {
@@ -52,6 +59,7 @@ const NOTES: Record<RankingBasis, string> = {
   semantic_relations: "Flest koblinger til andre saker",
   internal_coverage: "Etter antall saker i arkivet",
   recency: "Nyeste først",
+  timeline: "Nyeste først",
 };
 
 export function discoveryLabel(basis: RankingBasis, window: RankingWindow = "none"): string {

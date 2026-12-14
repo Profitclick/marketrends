@@ -1,4 +1,5 @@
 import { ArticleCard } from "./ArticleCard";
+import type { ResolvedArticleImage } from "@/utils/articleImages";
 
 interface Article {
   id: string;
@@ -13,9 +14,10 @@ interface Article {
 
 interface QuickHeadlinesProps {
   articles: Article[];
+  images?: Map<string, ResolvedArticleImage>;
 }
 
-export const QuickHeadlines = ({ articles }: QuickHeadlinesProps) => {
+export const QuickHeadlines = ({ articles, images }: QuickHeadlinesProps) => {
   const headlines = articles.slice(0, 6);
   if (headlines.length === 0) return null;
 
@@ -29,6 +31,8 @@ export const QuickHeadlines = ({ articles }: QuickHeadlinesProps) => {
             index={idx}
             size="medium"
             showIngress={false}
+            imageUrl={images?.get(article.id)?.src}
+            fallbackImageUrl={images?.get(article.id)?.fallbackSrc}
           />
         ))}
       </div>

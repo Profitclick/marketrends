@@ -10,8 +10,9 @@ export interface PlanArticle {
 export interface HomepagePlan<A extends PlanArticle> {
   hero: A[];
   headlines: A[];
+  /** Chronological stream that continues after the headlines; never empty while articles remain. */
+  timeline: A[];
   categories: { name: string; slug: string; articles: A[] }[];
-  last24Hours: A[];
   more: A[];
 }
 
@@ -25,9 +26,9 @@ export const HOMEPAGE_CATEGORIES = [
   { name: "Guider & Forklart", slug: "guider-forklart" },
 ] as const;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const TIMELINE_SIZE = 6;
 
-export function planHomepage<A extends PlanArticle>(articles: A[], nowMs: number): HomepagePlan<A> {
+export function planHomepage<A extends PlanArticle>(articles: A[]): HomepagePlan<A> {
   const shown = new Set<string>();
   const take = (pool: A[], count: number) => {
     const picked = pool.filter((a) => !shown.has(a.id)).slice(0, count);
@@ -37,20 +38,15 @@ export function planHomepage<A extends PlanArticle>(articles: A[], nowMs: number
 
   const hero = take(articles, 4);
   const headlines = take(articles, 6);
+  // Filled by recency alone, so a quiet day shows older stories instead of an empty section.
+  const timeline = take(articles, TIMELINE_SIZE);
   const categories = HOMEPAGE_CATEGORIES.map((cat) => ({
     name: cat.name,
     slug: cat.slug,
     // never fill a category with articles from another one
     articles: take(articles.filter((a) => a.category === cat.name), 4),
   })).filter((cat) => cat.articles.length > 0);
-  const last24Hours = take(
-    articles.filter((a) => {
-      const age = nowMs - new Date(a.created_at).getTime();
-      return age >= 0 && age <= DAY_MS;
-    }),
-    8,
-  );
   const more = take(articles, 8);
 
-  return { hero, headlines, categories, last24Hours, more };
+  return { hero, headlines, timeline, categories, more };
 }

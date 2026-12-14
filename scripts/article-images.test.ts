@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { approvedArticleImage, cardImage, resolveArticleImages, type ArticleImageInput } from "../src/utils/articleImages";
+import { approvedArticleImage, cardImage, createImageLedger, resolveArticleImages, type ArticleImageInput } from "../src/utils/articleImages";
 
 const article = (overrides: Partial<ArticleImageInput> = {}): ArticleImageInput => ({
   id: "article-1",
@@ -119,5 +119,55 @@ describe("category article images", () => {
 
     resolveArticleImages(articles);
     expect(articles).toEqual(snapshot);
+  });
+});
+
+describe("one page, one use per image", () => {
+  const photo = (src?: string) => src?.split("?")[0];
+  const section = (name: string, count: number, category: string) =>
+    Array.from({ length: count }, (_, index) => article({ id: `${name}-${index}`, title: `Sak ${name} ${index}`, category }));
+
+  test("sections that load separately never show the same image", () => {
+    const ledger = createImageLedger();
+    const primary = section("primary", 14, "Teknologi & AI");
+    const recommended = section("recommended", 4, "Teknologi & AI");
+    const central = section("central", 4, "Teknologi & AI");
+    const shown = [
+      ...ledger.resolve("primary", primary).values(),
+      ...ledger.resolve("central", central).values(),
+      ...ledger.resolve("recommended", recommended).values(),
+    ].map((image) => photo(image.src));
+
+    expect(shown.length).toBe(22);
+    expect(new Set(shown).size).toBe(22);
+  });
+
+  test("the same article in two sections still gets two different images", () => {
+    const ledger = createImageLedger();
+    const story = article({ id: "same" });
+    const first = ledger.resolve("primary", [story]).get("same")?.src;
+    const second = ledger.resolve("central", [story]).get("same")?.src;
+    expect(photo(second)).not.toBe(photo(first));
+  });
+
+  test("a section that resolves again keeps its own images", () => {
+    const ledger = createImageLedger();
+    const cards = section("primary", 6, "Finans & Marked");
+    const first = [...ledger.resolve("primary", cards).values()].map((image) => image.src);
+    ledger.resolve("central", section("central", 4, "Finans & Marked"));
+    expect([...ledger.resolve("primary", cards).values()].map((image) => image.src)).toEqual(first);
+  });
+
+  test("a topic with more stories than photographs borrows an approved image instead of repeating one", () => {
+    const cards = section("many", 40, "Krypto & Trading");
+    const sources = [...resolveArticleImages(cards).values()].map((image) => image.src);
+    expect(new Set(sources.map(photo)).size).toBe(40);
+    for (const src of sources) expect(approvedArticleImage(src)).toBeTruthy();
+  });
+
+  test("the story's subject, not only its section, chooses the illustration set", () => {
+    const ai = resolveArticleImages([article({ id: "x", title: "Nvidia varsler nye AI-brikker", category: "Finans & Marked" })]).get("x")?.src;
+    const tech = resolveArticleImages([article({ id: "x", title: "Nvidia varsler nye AI-brikker", category: "Teknologi & AI" })]).get("x")?.src;
+    expect(ai).toBe(tech);
   });
 });

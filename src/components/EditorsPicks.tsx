@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { cardImage } from "@/utils/articleImages";
+import { cardImage, type ImageLedger } from "@/utils/articleImages";
 import { discoveryLabel, discoveryNote, type RankingBasis } from "@/lib/discoveryLabels";
 
 interface PickedArticle {
@@ -19,13 +19,15 @@ interface Props {
   limit?: number;
   /** Articles already shown elsewhere on the page. */
   excludeIds?: string[];
+  /** The page's image ledger, so these cards repeat no image shown elsewhere. */
+  imageLedger?: ImageLedger;
 }
 
 // The articles with the most related-article links in the last 21 days.
 // Nobody in the newsroom picked them, so the heading describes the ranking.
 const BASIS: RankingBasis = "semantic_relations";
 
-export const EditorsPicks = ({ limit = 4, excludeIds }: Props) => {
+export const EditorsPicks = ({ limit = 4, excludeIds, imageLedger }: Props) => {
   const excludeKey = (excludeIds ?? []).join(",");
   const [articles, setArticles] = useState<PickedArticle[]>([]);
 
@@ -64,6 +66,8 @@ export const EditorsPicks = ({ limit = 4, excludeIds }: Props) => {
     return () => { cancelled = true; };
   }, [limit, excludeKey]);
 
+  const images = useMemo(() => imageLedger?.resolve("central", articles), [imageLedger, articles]);
+
   if (!articles.length) return null;
 
   return (
@@ -87,7 +91,7 @@ export const EditorsPicks = ({ limit = 4, excludeIds }: Props) => {
           <Link key={a.id} to={`/${a.slug}`} className="group block">
             <div className="overflow-hidden mb-3">
               <img
-                src={cardImage(a, i)}
+                src={images?.get(a.id)?.src ?? cardImage(a, i)}
                 alt=""
                 className="w-full aspect-[16/9] object-cover group-hover:scale-[1.02] transition-transform duration-500"
                 loading="lazy"

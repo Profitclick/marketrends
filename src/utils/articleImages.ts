@@ -106,10 +106,11 @@ const SHARED_EDITORIAL_IMAGES = [
 ].map(unsplash);
 
 const TOPIC_RULES: Array<{ category: string; pattern: RegExp }> = [
-  { category: "Krypto & Trading", pattern: /\b(bitcoin|ethereum|krypto|blockchain|defi|kryptovaluta)\b/i },
+  { category: "Krypto & Trading", pattern: /\b(bitcoin|ethereum|krypto|blockchain|defi|kryptovaluta|stablecoin|stablecoins)\b/i },
+  { category: "Teknologi & AI", pattern: /\b(ai|kunstig intelligens|chatgpt|openai|nvidia|maskinlæring|språkmodell|datasenter|datasentre)\b/i },
   { category: "Gründer & Startups", pattern: /\b(startup|startups|oppstart|gründer|venture|entreprenør)\b/i },
   { category: "Penger & Karriere", pattern: /\b(karriere|lønn|jobbmarked|sparing|personlig økonomi)\b/i },
-  { category: "Finans & Marked", pattern: /\b(aksje|aksjer|børs|investering|obligasjon|rente|valuta|bank)\b/i },
+  { category: "Finans & Marked", pattern: /\b(aksje|aksjer|børs|børsen|investering|obligasjon|rente|styringsrente|inflasjon|valuta|bank|oljefondet)\b/i },
   { category: "Guider & Forklart", pattern: /\b(guide|hvordan|forklart|veiledning)\b/i },
   { category: "Trender & Analyse", pattern: /\b(markedsanalyse|trendanalyse|dataanalyse)\b/i },
 ];
@@ -134,6 +135,25 @@ function imageKey(value: string): string {
 }
 
 let approvedKeys: Set<string> | null = null;
+let approvedList: string[] | null = null;
+
+/** Every documented illustration once, in a fixed order. */
+function allApprovedImages(): string[] {
+  if (!approvedList) {
+    const seen = new Set<string>();
+    approvedList = [
+      ...Object.values(DOCUMENTED_CATEGORY_IMAGES).flat(),
+      ...Object.values(SUPPLEMENTAL_IMAGES).flat(),
+      ...SHARED_EDITORIAL_IMAGES,
+    ].filter((image) => {
+      const key = imageKey(image);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  return approvedList;
+}
 
 /**
  * The image rights policy, in one place: an image is shown publicly only when it is
@@ -144,15 +164,7 @@ let approvedKeys: Set<string> | null = null;
 export function approvedArticleImage(url?: string | null): string | null {
   const value = url?.trim() ?? "";
   if (!/^https:\/\//i.test(value)) return null;
-  if (!approvedKeys) {
-    approvedKeys = new Set(
-      [
-        ...Object.values(DOCUMENTED_CATEGORY_IMAGES).flat(),
-        ...Object.values(SUPPLEMENTAL_IMAGES).flat(),
-        ...SHARED_EDITORIAL_IMAGES,
-      ].map(imageKey),
-    );
-  }
+  if (!approvedKeys) approvedKeys = new Set(allApprovedImages().map(imageKey));
   return approvedKeys.has(imageKey(value)) ? value : null;
 }
 
@@ -210,15 +222,24 @@ function selectFallback(pool: string[], article: ArticleImageInput, used: Set<st
     const candidate = pool[(start + offset) % pool.length];
     if (!used.has(imageKey(candidate))) return candidate;
   }
-  // If a feed has more image-less stories than available photography, reuse the
-  // stable choice rather than introducing an unrelated image from another topic.
+  // The topic's own photography is used up: a photograph from another documented
+  // set is better than showing the same one twice on a page.
+  const all = allApprovedImages();
+  const wide = stableHash(`${article.id}:${article.title}`) % all.length;
+  for (let offset = 0; offset < all.length; offset += 1) {
+    const candidate = all[(wide + offset) % all.length]!;
+    if (!used.has(imageKey(candidate))) return candidate;
+  }
+  // More stories than documented photographs: only then is a repeat unavoidable.
   return pool[start];
 }
 
 export function resolveArticleImages(
   articles: ArticleImageInput[],
+  /** Image keys already shown elsewhere on the page. */
+  taken: Iterable<string> = [],
 ): Map<string, ResolvedArticleImage> {
-  const used = new Set<string>();
+  const used = new Set<string>(taken);
   const reservedFallbacks = new Set<string>();
   const resolved = new Map<string, ResolvedArticleImage>();
 
@@ -243,4 +264,33 @@ export function resolveArticleImages(
   }
 
   return resolved;
+}
+
+export interface ImageLedger {
+  /** Images for one section of a page, none of them shown by another section. */
+  resolve(section: string, articles: ArticleImageInput[]): Map<string, ResolvedArticleImage>;
+}
+
+/**
+ * One ledger per rendered page. Each section claims its images through it, so a
+ * photograph appears once on the page even when sections load at different times.
+ */
+export function createImageLedger(): ImageLedger {
+  const claims = new Map<string, Set<string>>();
+  return {
+    resolve(section, articles) {
+      const taken = new Set<string>();
+      claims.forEach((keys, name) => {
+        if (name !== section) keys.forEach((key) => taken.add(key));
+      });
+      const resolved = resolveArticleImages(articles, taken);
+      const mine = new Set<string>();
+      resolved.forEach((image) => {
+        mine.add(imageKey(image.src));
+        mine.add(imageKey(image.fallbackSrc));
+      });
+      claims.set(section, mine);
+      return resolved;
+    },
+  };
 }

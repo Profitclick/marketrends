@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { loadNewsRouteData, type RouteArticle, type NewsRouteData } from "@/lib/routeData";
@@ -11,7 +11,8 @@ import { QuickHeadlines } from "@/components/QuickHeadlines";
 import { LatestNewsTicker } from "@/components/LatestNewsTicker";
 import { NewsSidebar } from "@/components/NewsSidebar";
 import { NewsFooter } from "@/components/NewsFooter";
-import { Last24Hours } from "@/components/Last24Hours";
+import { LatestTimeline } from "@/components/LatestTimeline";
+import { createImageLedger } from "@/utils/articleImages";
 import { BreakingNewsBanner } from "@/components/BreakingNewsBanner";
 import { ArticleDetailView } from "@/components/ArticleDetailView";
 import { TopicHubGrid } from "@/components/TopicHubGrid";
@@ -119,6 +120,17 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
     };
   }, []);
 
+  // Hero → latest headlines → timeline → primary categories → discovery → evergreen.
+  // The plan puts every article in at most one primary section.
+  const plan = useMemo(() => planHomepage(articles), [articles]);
+  // One ledger for the page: the image-led cards take their photographs in page
+  // order, and no later section may show one of them again.
+  const pageImages = useMemo(() => {
+    const ledger = createImageLedger();
+    const leads = plan.categories.flatMap((c) => c.articles.slice(0, 1));
+    return { ledger, primary: ledger.resolve("primary", [...plan.hero.slice(0, 1), ...plan.headlines, ...leads]) };
+  }, [plan]);
+
   if (loading) {
     return (
       <div className="min-h-dvh bg-background">
@@ -141,10 +153,8 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
     return <NotFound />;
   }
 
-  // Hero → latest headlines → primary categories → discovery → evergreen.
-  // The plan puts every article in at most one primary section.
-  const plan = planHomepage(articles, now);
-  const primaryIds = [...plan.hero, ...plan.headlines, ...plan.categories.flatMap((c) => c.articles)].map((a) => a.id);
+  const primaryIds = [...plan.hero, ...plan.headlines, ...plan.timeline, ...plan.categories.flatMap((c) => c.articles)].map((a) => a.id);
+  const heroLead = plan.hero[0];
 
   return (
     <div className="min-h-dvh bg-background flex flex-col">
@@ -157,23 +167,32 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
 
       <main id="main-content" className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8 py-6 md:py-10 flex-1">
         <BreakingNewsBanner />
-        <HeroSection articles={plan.hero} />
-        <QuickHeadlines articles={plan.headlines} />
+        <HeroSection articles={plan.hero} imageUrl={heroLead ? pageImages.primary.get(heroLead.id)?.src : undefined} />
+        <QuickHeadlines articles={plan.headlines} images={pageImages.primary} />
 
-        {/* Main + Sidebar */}
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-10">
-          <div className="lg:col-span-8 space-y-12 md:space-y-16 min-w-0">
+        {/* Timeline + main + sidebar: the timeline follows the headlines on phones and tops the side column on desktop */}
+        <div className="grid lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-x-8 gap-y-12 lg:gap-x-10 lg:gap-y-10">
+          <div className="lg:col-start-9 lg:col-span-4 lg:row-start-1 min-w-0">
+            <LatestTimeline articles={plan.timeline} now={now} />
+          </div>
+
+          <div className="lg:col-start-1 lg:col-span-8 lg:row-start-1 lg:row-span-2 space-y-12 md:space-y-16 min-w-0">
             {plan.categories.map((cat) => (
-              <CategoryBlock key={cat.name} category={cat.name} categorySlug={cat.slug} articles={cat.articles} />
+              <CategoryBlock
+                key={cat.name}
+                category={cat.name}
+                categorySlug={cat.slug}
+                articles={cat.articles}
+                leadImage={cat.articles[0] ? pageImages.primary.get(cat.articles[0].id) : undefined}
+              />
             ))}
 
-            <Last24Hours articles={plan.last24Hours} />
-            <RecommendedForYou limit={4} />
-            <EditorsPicks limit={4} excludeIds={primaryIds} />
+            <RecommendedForYou limit={4} excludeIds={primaryIds} imageLedger={pageImages.ledger} />
+            <EditorsPicks limit={4} excludeIds={primaryIds} imageLedger={pageImages.ledger} />
             <TopicHubGrid limit={6} />
           </div>
 
-          <aside className="lg:col-span-4 min-w-0">
+          <aside className="lg:col-start-9 lg:col-span-4 lg:row-start-2 min-w-0">
             <div className="lg:sticky lg:top-24 space-y-8">
               <NewsSidebar articles={plan.more} />
             </div>
