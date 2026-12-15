@@ -171,3 +171,25 @@ describe("one page, one use per image", () => {
     expect(ai).toBe(tech);
   });
 });
+
+describe("vertical and topic pages", () => {
+  const sameCategory = (count: number, category: string): ArticleImageInput[] =>
+    Array.from({ length: count }, (_, index) =>
+      article({ id: `v-${index}`, title: `Sak nummer ${index}`, category }),
+    );
+
+  test("every card on a vertical page gets its own photograph", () => {
+    for (const category of ["Teknologi & AI", "Krypto & Trading", "Finans & Marked"]) {
+      const resolved = resolveArticleImages(sameCategory(12, category));
+      const shown = [...resolved.values()].map((image) => image.src.split("?")[0]);
+      expect(new Set(shown).size).toBe(12);
+      shown.forEach((src) => expect(approvedArticleImage(src)).toBeTruthy());
+    }
+  });
+
+  test("a topic page's featured story and its 14 cards never share a photograph", () => {
+    const resolved = resolveArticleImages(sameCategory(15, "Krypto & Trading"));
+    const shown = [...resolved.values()].map((image) => image.src.split("?")[0]);
+    expect(new Set(shown).size).toBe(15);
+  });
+});

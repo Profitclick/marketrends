@@ -22,7 +22,7 @@ import { DiscoveryFooter } from "@/components/DiscoveryFooter";
 import { ContextualLinks } from "@/components/ContextualLinks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Home, ChevronRight, Flame } from "lucide-react";
-import { cardImage } from "@/utils/articleImages";
+import { cardImage, resolveArticleImages } from "@/utils/articleImages";
 import { getDisplayedTopicArticleCount } from "@/utils/topicCounts";
 
 const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
@@ -115,6 +115,14 @@ const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
     return days < 7;
   }).slice(0, 6);
 
+  // Every card with a picture on this page draws from one shared distribution,
+  // featured story first, so no photograph is shown twice.
+  const pageImages = resolveArticleImages([...(hero ? [hero] : []), ...latest, ...recommended]);
+  const imageProps = (id: string) => {
+    const image = pageImages.get(id);
+    return image ? { imageUrl: image.src, fallbackImageUrl: image.fallbackSrc } : {};
+  };
+
   const displayedArticleCount = getDisplayedTopicArticleCount(topic.article_count, articles.length);
   const isHot = topic.articles_last_7d >= 3;
   const lastUpdatedRel = topic.last_article_at
@@ -182,7 +190,7 @@ const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
             <div className="grid md:grid-cols-12 gap-6 md:gap-8">
               <div className="md:col-span-7 aspect-[16/9] overflow-hidden rounded-[4px] bg-muted">
                 <img
-                  src={cardImage(hero, 0)}
+                  src={pageImages.get(hero.id)?.src ?? cardImage(hero, 0)}
                   alt=""
                   className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
                   loading="eager"
@@ -214,7 +222,7 @@ const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
                   Siste nytt om {topic.name}
                 </h3>
                 <div className="grid sm:grid-cols-2 gap-x-8 gap-y-8">
-                  {latest.map((a) => <ArticleCard key={a.id} article={a as any} />)}
+                  {latest.map((a, i) => <ArticleCard key={a.id} article={a as any} index={i + 1} {...imageProps(a.id)} />)}
                 </div>
               </section>
             )}
@@ -274,7 +282,7 @@ const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
                   Anbefalt lesning
                 </h3>
                 <div className="grid sm:grid-cols-2 gap-x-8 gap-y-8">
-                  {recommended.map((a) => <ArticleCard key={a.id} article={a as any} size="small" />)}
+                  {recommended.map((a, i) => <ArticleCard key={a.id} article={a as any} size="small" index={latest.length + i + 1} {...imageProps(a.id)} />)}
                 </div>
               </section>
             )}

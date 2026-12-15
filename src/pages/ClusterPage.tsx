@@ -11,6 +11,7 @@ import { AuthorityBadge } from "@/components/AuthorityBadge";
 import { ContextualLinks } from "@/components/ContextualLinks";
 import { getCluster, CLUSTERS } from "@/config/clusters";
 import { loadClusterRouteData, type ClusterRouteData } from "@/lib/routeData";
+import { resolveArticleImages } from "@/utils/articleImages";
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="border-t border-border pt-8 mt-12">
@@ -55,6 +56,9 @@ const ClusterPage = ({ overrideSlug, initialData }: { overrideSlug?: string; ini
     );
   }
 
+  // One shared distribution for the whole page, so no two cards show the same photograph.
+  const articleImages = resolveArticleImages(articles);
+
   const title = `${cluster.name} – tema, analyse og guider | Marketrends`;
   const desc = cluster.intro;
 
@@ -88,7 +92,17 @@ const ClusterPage = ({ overrideSlug, initialData }: { overrideSlug?: string; ini
 
         <Section title="Siste nyheter">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-7">
-            {articles.map((a) => <ArticleCard key={a.id} article={a} />)}
+            {articles.map((a, i) => {
+              const image = articleImages.get(a.id);
+              return (
+                <ArticleCard
+                  key={a.id}
+                  article={a}
+                  index={i}
+                  {...(image ? { imageUrl: image.src, fallbackImageUrl: image.fallbackSrc } : {})}
+                />
+              );
+            })}
           </div>
         </Section>
 
