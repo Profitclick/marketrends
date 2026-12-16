@@ -8,6 +8,7 @@ import { NewsFooter } from "@/components/NewsFooter";
 import { AuthorByline } from "@/components/AuthorByline";
 import { AffiliateDisclaimer } from "@/components/AffiliateDisclaimer";
 import { RelatedArticles } from "@/components/RelatedArticles";
+import { PageImageProvider } from "@/components/PageImages";
 import { SemanticRelatedArticles } from "@/components/SemanticRelatedArticles";
 import { TopicChips } from "@/components/TopicChips";
 import { EntityChips } from "@/components/EntityChips";
@@ -110,6 +111,7 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
   const categoryPath = categoryPathForArticle(article.category);
 
   return (
+    <PageImageProvider shown={articleImage ? [articleImage] : []}>
     <div className="min-h-dvh bg-background">
       <ReadingProgress />
       <SEOHead
@@ -304,5 +306,6 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
 
       <NewsFooter />
     </div>
+    </PageImageProvider>
   );
 };

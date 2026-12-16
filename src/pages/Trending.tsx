@@ -11,6 +11,8 @@ import { Flame, TrendingUp, Activity, Zap, Coins, Cpu } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { nb } from "date-fns/locale";
 import { cardImage } from "@/utils/articleImages";
+import { ArticleImage } from "@/components/ArticleImage";
+import { usePageImages } from "@/components/PageImages";
 
 const BASE = "https://marketrends.no";
 
@@ -146,6 +148,9 @@ const Trending = () => {
     };
   }, []);
 
+  // One distribution for the picture cards, so no photograph is shown twice.
+  const trendingImages = usePageImages("trending", trendingNow);
+
   return (
     <div className="min-h-dvh bg-background">
       <SEOHead
@@ -197,9 +202,10 @@ const Trending = () => {
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
               {trendingNow.map((a, i) => (
                 <Link key={a.id} to={`/${a.slug}`} className="group block">
-                  <div className="overflow-hidden mb-2.5">
-                    <img
-                      src={cardImage(a, i)}
+                  <div className="overflow-hidden mb-2.5 empty:hidden">
+                    <ArticleImage
+                      src={trendingImages.get(a.id)?.src ?? cardImage(a, i)}
+                      fallbackSrc={trendingImages.get(a.id)?.fallbackSrc}
                       alt=""
                       loading="lazy"
                       className="w-full aspect-[4/3] object-cover group-hover:scale-[1.02] transition-transform duration-500"

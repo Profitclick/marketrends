@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { cardImage } from "@/utils/articleImages";
+import { ArticleImage } from "@/components/ArticleImage";
+import { usePageImages } from "@/components/PageImages";
 
 interface RelatedArticle {
   id: string;
@@ -40,6 +42,8 @@ export const SemanticRelatedArticles = ({ articleId, variant = "footer", limit =
     return () => { cancelled = true; };
   }, [articleId, limit]);
 
+  const images = usePageImages("semantic", variant === "footer" ? items : []);
+
   if (!items.length) return null;
 
   if (variant === "sidebar") {
@@ -71,11 +75,12 @@ export const SemanticRelatedArticles = ({ articleId, variant = "footer", limit =
       </h3>
       <div className="grid md:grid-cols-2 gap-6">
         {items.map((a, i) => {
-          const img = cardImage(a, i);
+          const image = images.get(a.id);
+          const img = image?.src ?? cardImage(a, i);
           return (
             <Link key={a.id} to={`/${a.slug}`} className="group flex gap-4 pb-5 border-b border-border last:border-b-0">
-              <div className="w-24 h-18 flex-shrink-0 overflow-hidden">
-                <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" />
+              <div className="w-24 h-18 flex-shrink-0 overflow-hidden empty:hidden">
+                <ArticleImage src={img} fallbackSrc={image?.fallbackSrc} alt="" className="w-full h-full object-cover" loading="lazy" />
               </div>
               <div className="flex-1 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-destructive" style={{ fontFamily: "'Inter', sans-serif" }}>

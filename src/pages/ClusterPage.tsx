@@ -12,6 +12,7 @@ import { ContextualLinks } from "@/components/ContextualLinks";
 import { getCluster, CLUSTERS } from "@/config/clusters";
 import { loadClusterRouteData, type ClusterRouteData } from "@/lib/routeData";
 import { resolveArticleImages } from "@/utils/articleImages";
+import { PageImageProvider, shownImages } from "@/components/PageImages";
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="border-t border-border pt-8 mt-12">
@@ -186,7 +187,9 @@ const ClusterPage = ({ overrideSlug, initialData }: { overrideSlug?: string; ini
         </Section>
 
         <ContextualLinks sourceType="cluster" sourceSlug={cluster.slug} title="Hele klyngen" />
-        <DiscoveryFooter />
+        <PageImageProvider shown={shownImages(articleImages)}>
+          <DiscoveryFooter />
+        </PageImageProvider>
       </main>
       <NewsFooter />
     </>

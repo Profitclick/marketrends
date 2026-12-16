@@ -23,6 +23,8 @@ import { ContextualLinks } from "@/components/ContextualLinks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Home, ChevronRight, Flame } from "lucide-react";
 import { cardImage, resolveArticleImages } from "@/utils/articleImages";
+import { ArticleImage } from "@/components/ArticleImage";
+import { PageImageProvider, shownImages } from "@/components/PageImages";
 import { getDisplayedTopicArticleCount } from "@/utils/topicCounts";
 
 const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
@@ -188,9 +190,10 @@ const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
         {hero && (
           <Link to={`/${hero.slug}`} className="block group mb-14 rounded-[4px] border border-border bg-card p-4 md:p-5 shadow-sm">
             <div className="grid md:grid-cols-12 gap-6 md:gap-8">
-              <div className="md:col-span-7 aspect-[16/9] overflow-hidden rounded-[4px] bg-muted">
-                <img
+              <div className="md:col-span-7 aspect-[16/9] overflow-hidden rounded-[4px] bg-muted empty:hidden">
+                <ArticleImage
                   src={pageImages.get(hero.id)?.src ?? cardImage(hero, 0)}
+                  fallbackSrc={pageImages.get(hero.id)?.fallbackSrc}
                   alt=""
                   className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
                   loading="eager"
@@ -330,7 +333,9 @@ const TopicPage = ({ initialData }: { initialData?: TopicRouteData } = {}) => {
         </div>
 
         <ContextualLinks sourceType="topic" sourceSlug={topic.slug} title="Mer i dette temaet" />
-        <DiscoveryFooter />
+        <PageImageProvider shown={shownImages(pageImages)}>
+          <DiscoveryFooter />
+        </PageImageProvider>
       </main>
 
 

@@ -167,7 +167,7 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
 
       <main id="main-content" className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8 py-6 md:py-10 flex-1">
         <BreakingNewsBanner />
-        <HeroSection articles={plan.hero} imageUrl={heroLead ? pageImages.primary.get(heroLead.id)?.src : undefined} />
+        <HeroSection articles={plan.hero} imageUrl={heroLead ? pageImages.primary.get(heroLead.id)?.src : undefined} fallbackImageUrl={heroLead ? pageImages.primary.get(heroLead.id)?.fallbackSrc : undefined} />
         <QuickHeadlines articles={plan.headlines} images={pageImages.primary} />
 
         {/* Timeline + main + sidebar: the timeline follows the headlines on phones and tops the side column on desktop */}

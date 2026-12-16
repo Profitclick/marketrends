@@ -165,7 +165,7 @@ export default function CategoryPage({ initialData }: { initialData?: CategoryRo
                     const image = articleImages.get(article.id);
                     return (
                       <Link key={article.id} to={`/${article.slug}`} className="group flex gap-4 py-3 first:pt-0 border-b border-border last:border-b-0">
-                        <div className="flex-shrink-0 w-28 sm:w-32 lg:w-24 xl:w-28 aspect-[4/3] overflow-hidden bg-muted">
+                        <div className="flex-shrink-0 w-28 sm:w-32 lg:w-24 xl:w-28 aspect-[4/3] overflow-hidden bg-muted empty:hidden">
                           <ArticleImage
                             src={image?.src || cardImage(article, i + 1)}
                             fallbackSrc={image?.fallbackSrc || getCategoryFallbackImage(article.category, i + 2)}

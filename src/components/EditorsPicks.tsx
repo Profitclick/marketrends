@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { cardImage, type ImageLedger } from "@/utils/articleImages";
+import { ArticleImage } from "@/components/ArticleImage";
+import { usePageImages } from "@/components/PageImages";
 import { discoveryLabel, discoveryNote, type RankingBasis } from "@/lib/discoveryLabels";
 
 interface PickedArticle {
@@ -66,7 +68,7 @@ export const EditorsPicks = ({ limit = 4, excludeIds, imageLedger }: Props) => {
     return () => { cancelled = true; };
   }, [limit, excludeKey]);
 
-  const images = useMemo(() => imageLedger?.resolve("central", articles), [imageLedger, articles]);
+  const images = usePageImages("central", articles, imageLedger);
 
   if (!articles.length) return null;
 
@@ -89,9 +91,10 @@ export const EditorsPicks = ({ limit = 4, excludeIds, imageLedger }: Props) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-8">
         {articles.map((a, i) => (
           <Link key={a.id} to={`/${a.slug}`} className="group block">
-            <div className="overflow-hidden mb-3">
-              <img
-                src={images?.get(a.id)?.src ?? cardImage(a, i)}
+            <div className="overflow-hidden mb-3 empty:hidden">
+              <ArticleImage
+                src={images.get(a.id)?.src ?? cardImage(a, i)}
+                fallbackSrc={images.get(a.id)?.fallbackSrc}
                 alt=""
                 className="w-full aspect-[16/9] object-cover group-hover:scale-[1.02] transition-transform duration-500"
                 loading="lazy"

@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Sparkles } from "lucide-react";
 import { cardImage, type ImageLedger } from "@/utils/articleImages";
+import { ArticleImage } from "@/components/ArticleImage";
+import { usePageImages } from "@/components/PageImages";
 import {
   getReadingHistory,
   recentReadCategories,
@@ -101,7 +103,7 @@ export const RecommendedForYou = ({ limit = 4, excludeId, excludeIds, imageLedge
     };
   }, [limit, excludeId, excludeKey]);
 
-  const images = useMemo(() => imageLedger?.resolve("recommended", items), [imageLedger, items]);
+  const images = usePageImages("recommended", items, imageLedger);
 
   if (!items.length) return null;
 
@@ -125,9 +127,10 @@ export const RecommendedForYou = ({ limit = 4, excludeId, excludeIds, imageLedge
       <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
         {items.map((a, i) => (
           <Link key={a.id} to={`/${a.slug}`} className="group block">
-            <div className="overflow-hidden mb-2.5">
-              <img
-                src={images?.get(a.id)?.src ?? cardImage(a, i)}
+            <div className="overflow-hidden mb-2.5 empty:hidden">
+              <ArticleImage
+                src={images.get(a.id)?.src ?? cardImage(a, i)}
+                fallbackSrc={images.get(a.id)?.fallbackSrc}
                 alt=""
                 loading="lazy"
                 className="w-full aspect-[4/3] object-cover group-hover:scale-[1.02] transition-transform duration-500"

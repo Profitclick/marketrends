@@ -64,8 +64,6 @@ const SUPPLEMENTAL_IMAGES: Record<string, string[]> = {
   "Penger & Karriere": [
     "photo-1554224154-26032ffc0d07",
     "photo-1554224155-1696413565d3",
-    "photo-1579621970795-c87ae9d54501",
-    "photo-1559526324-593b23c60e3a",
     "photo-1601597111158-2fceff292cdc",
     "photo-1522202176988-66273c2fd55f",
     "photo-1523240795612-9a054b0db644",
@@ -275,8 +273,17 @@ export interface ImageLedger {
  * One ledger per rendered page. Each section claims its images through it, so a
  * photograph appears once on the page even when sections load at different times.
  */
-export function createImageLedger(): ImageLedger {
+export function createImageLedger(
+  /** Photographs the page already shows outside the ledger's sections. */
+  shown: Iterable<string> = [],
+): ImageLedger {
   const claims = new Map<string, Set<string>>();
+  const page = new Set<string>();
+  for (const image of shown) {
+    const key = imageKey(image);
+    if (key) page.add(key);
+  }
+  if (page.size) claims.set("\u0000page", page);
   return {
     resolve(section, articles) {
       const taken = new Set<string>();

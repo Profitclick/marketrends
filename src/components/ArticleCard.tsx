@@ -40,7 +40,7 @@ export const ArticleCard = ({
   return (
     <Link to={`/${article.slug}`} className="group block h-full border-b border-border pb-6">
       {showImage && (
-        <div className="overflow-hidden mb-4 bg-muted">
+        <div className="overflow-hidden mb-4 bg-muted empty:hidden">
           <ArticleImage
             src={resolvedImageUrl}
             fallbackSrc={resolvedFallbackUrl}

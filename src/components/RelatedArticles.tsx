@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import { cardImage } from "@/utils/articleImages";
+import { ArticleImage } from "@/components/ArticleImage";
+import { usePageImages } from "@/components/PageImages";
 
 interface Article {
   id: string;
@@ -38,6 +40,9 @@ export const RelatedArticles = ({ currentArticle, allArticles, variant = "sideba
     .sort((a, b) => b.relevanceScore - a.relevanceScore)
     .slice(0, variant === "footer" ? 4 : variant === "inline" ? 1 : 5);
 
+  // Only the footer variant shows pictures; they come from the page's shared set.
+  const images = usePageImages("related", variant === "footer" ? relatedArticles : []);
+
   if (relatedArticles.length === 0) return null;
 
   if (variant === "inline") {
@@ -67,12 +72,13 @@ export const RelatedArticles = ({ currentArticle, allArticles, variant = "sideba
         </h3>
         <div className="grid md:grid-cols-2 gap-6">
           {relatedArticles.map((article, index) => {
-            const imageUrl = cardImage(article, index);
+            const image = images.get(article.id);
+            const imageUrl = image?.src ?? cardImage(article, index);
             return (
               <Link key={article.id} to={`/${article.slug}`} className="group flex gap-4 pb-5 border-b border-border last:border-b-0">
                 {imageUrl && (
-                  <div className="w-24 h-18 flex-shrink-0 overflow-hidden">
-                    <img src={imageUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
+                  <div className="w-24 h-18 flex-shrink-0 overflow-hidden empty:hidden">
+                    <ArticleImage src={imageUrl} fallbackSrc={image?.fallbackSrc} alt="" className="w-full h-full object-cover" loading="lazy" />
                   </div>
                 )}
                 <div className="flex-1 min-w-0">

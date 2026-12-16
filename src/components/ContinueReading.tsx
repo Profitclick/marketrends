@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowRight } from "lucide-react";
 import { cardImage } from "@/utils/articleImages";
+import { ArticleImage } from "@/components/ArticleImage";
+import { usePageImages } from "@/components/PageImages";
 
 interface Props {
   articleId: string;
@@ -61,6 +63,8 @@ export const ContinueReading = ({ articleId, category }: Props) => {
     return () => { cancelled = true; };
   }, [articleId, category]);
 
+  const images = usePageImages("continue", next ? [next] : []);
+
   if (!next) return null;
 
   return (
@@ -76,9 +80,10 @@ export const ContinueReading = ({ articleId, category }: Props) => {
         <ArrowRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
       </div>
       <div className="grid md:grid-cols-12 gap-5 items-center">
-        <div className="md:col-span-4">
-          <img
-            src={cardImage(next, 0)}
+        <div className="md:col-span-4 empty:hidden">
+          <ArticleImage
+            src={images.get(next.id)?.src ?? cardImage(next, 0)}
+            fallbackSrc={images.get(next.id)?.fallbackSrc}
             alt=""
             className="w-full aspect-[16/10] object-cover"
             loading="lazy"

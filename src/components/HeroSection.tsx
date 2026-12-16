@@ -1,6 +1,8 @@
 import { formatOsloDate } from "@/lib/osloDate";
 import { Link } from "react-router-dom";
 import { cardImage } from "@/utils/articleImages";
+import { getCategoryFallbackImage } from "@/utils/seo";
+import { ArticleImage } from "@/components/ArticleImage";
 
 interface Article {
   id: string;
@@ -17,9 +19,10 @@ interface HeroSectionProps {
   articles: Article[];
   /** Lead image chosen by the page, so no other section repeats it. */
   imageUrl?: string;
+  fallbackImageUrl?: string;
 }
 
-export const HeroSection = ({ articles, imageUrl: pageImageUrl }: HeroSectionProps) => {
+export const HeroSection = ({ articles, imageUrl: pageImageUrl, fallbackImageUrl }: HeroSectionProps) => {
   if (articles.length === 0) return null;
 
   const mainArticle = articles[0];
@@ -33,11 +36,12 @@ export const HeroSection = ({ articles, imageUrl: pageImageUrl }: HeroSectionPro
         <div className="lg:col-span-8">
           <Link to={`/${mainArticle.slug}`} className="group block">
             <div className="relative overflow-hidden rounded-[4px] aspect-[16/10] lg:aspect-[16/9] bg-muted ring-1 ring-border/60 shadow-sm">
-              <img
+              <ArticleImage
                 src={imageUrl}
+                fallbackSrc={fallbackImageUrl ?? getCategoryFallbackImage(mainArticle.category, 1)}
                 alt=""
                 loading="eager"
-                {...{ fetchpriority: "high" }}
+                fetchPriority="high"
                 decoding="async"
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
               />
