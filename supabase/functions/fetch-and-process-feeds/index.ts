@@ -9,7 +9,7 @@ import { evaluatePublishEligibility } from "./publish-eligibility.ts";
 import { bindRegisteredCandidate, CANDIDATE_REGISTRY_JOB, parsePipelineRequest, registryRequest, requestedCandidateId } from "./candidate-registry.ts";
 import type { DbClient } from "../_shared/db.ts";
 import { parseRSS, type RSSItem } from "./rss-parse.ts";
-import { attemptCostCeiling, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
+import { attemptCostCeiling, feedInPilotScope, inPilotScope, parsePilotScope, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
 import { discover, sourceKey } from "./discovery.ts";
 import { evaluateEditorialGate } from "./editorial-gate.ts";
 import { sourceForUrl } from "./source-registry.ts";
@@ -318,6 +318,18 @@ serve(async (req) => {
     });
   }
   const autoPublish = autoPublishRequested && switches.autoPublish;
+  // The pilot's own persistent record: source allowlist, publication cap and content profile.
+  // Unreadable, expired, killed or not yet authorised: nothing is fetched and nothing is generated.
+  let pilotScope: ReturnType<typeof parsePilotScope> = null;
+  if (generationRequested) {
+    const { data: scopeRow, error: scopeError } = await supabase.rpc('editorial_pilot_scope', { _pilot_id: pilotId });
+    pilotScope = scopeError ? null : parsePilotScope(scopeRow);
+    if (!pilotScope || !pilotScope.active) {
+      return new Response(JSON.stringify({ ok: false, error: pilotScope ? 'pilot_not_active' : 'pilot_scope_unavailable', ai_calls: 0 }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+  }
 
   const runId = dryRun ? null : await startRun(
     pipelineDb, registryOnly ? CANDIDATE_REGISTRY_JOB : 'fetch-and-process-feeds', 20,
@@ -346,7 +358,7 @@ serve(async (req) => {
     if (feedsError) throw feedsError;
 
     // A pilot run reads only feeds of sources approved for automatic publishing; rotation is untouched.
-    const pilotFeed = (feed: { url: string }) => { const s = sourceForUrl(feed.url); return !!s && s.kind === 'primary' && s.autoPublish; };
+    const pilotFeed = (feed: { url: string }) => { const s = sourceForUrl(feed.url); return !!s && s.kind === 'primary' && s.autoPublish && !!pilotScope && feedInPilotScope(s.host, pilotScope); };
     const feeds = (allFeeds || []).filter(feed => !pilotRun || pilotFeed(feed)).slice(0, RATE_LIMIT.maxFeedsPerRun);
     console.log(`Processing ${feeds.length} of ${allFeeds?.length || 0} active feeds`);
 
@@ -532,7 +544,8 @@ serve(async (req) => {
     let preReserved: string | null = null;
     if (bound && pilotRun) {
       const page = pilotPages?.get(keyOf(bound.item.link));
-      if (!page || page.reason !== null) pilotStop = `no_source_evidence:${page?.reason ?? 'not_read'}`;
+      if (!pilotScope || !inPilotScope(keyOf(bound.item.link), pilotScope)) pilotStop = 'source_not_allowed';
+      else if (!page || page.reason !== null) pilotStop = `no_source_evidence:${page?.reason ?? 'not_read'}`;
       else {
         const { data: reservedId, error: reserveError } = await supabase.rpc('reserve_editorial_pilot_attempt', {
           _pilot_id: pilotId, _run_id: runId, _source_url: bound.item.link, _estimated_credits: estimatedCredits,
@@ -720,6 +733,7 @@ serve(async (req) => {
         autoPublishEnabled: autoPublish,
         publishedLast24h,
         autoPublishedThisRun: totalAutoPublished,
+        contentProfile: pilotScope?.contentProfile ?? 'standard',
       });
 
       // V1 editorial gate: can only make the outcome stricter than the limits above.

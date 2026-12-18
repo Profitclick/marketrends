@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { parseRSS } from "./rss-parse.ts";
-import { attemptBlockers, attemptCostCeiling, type LedgerState, MODEL_PRICES, PILOT_LIMITS, PILOT_MODELS, PRICE_SHEET, pilotSwitches, pricesValid, worstCaseCredits } from "./pilot-controls.ts";
+import { attemptBlockers, attemptCostCeiling, feedInPilotScope, inPilotScope, parsePilotScope, type LedgerState, MODEL_PRICES, PILOT_LIMITS, PILOT_MODELS, PRICE_SHEET, pilotSwitches, pricesValid, worstCaseCredits } from "./pilot-controls.ts";
 import { EMBED_MODEL } from "../_shared/semantic.ts";
 import { discover, INDIRECT_RELEVANCE, sourceKey } from "./discovery.ts";
 import { checkFigures, evaluateEditorialGate, figures, type GateInput, unverifiedSensitiveClaims } from "./editorial-gate.ts";
@@ -53,9 +53,9 @@ const ledger = (over: Partial<LedgerState> = {}): LedgerState => ({
   pilotAuthorized: true, pilotExpiresAt: "2026-12-16T00:00:00Z", killedAt: null, budgetCredits: 1, spentCredits: 0,
   attemptsLast24h: 0, attemptsTotal: 0, attemptsThisRun: 0, attemptInFlight: false, candidateAlreadyProcessed: false, ...over,
 });
-Deno.test("approved limits: 1 per run, 2 per 24 h, 14 per pilot, 7 days, no retries", () => {
+Deno.test("approved limits: 1 published per run and per 24 h, 2 attempts per 24 h, 14 per pilot, 7 days, no retries", () => {
   assertEquals([PILOT_LIMITS.maxPublishedPerRun, PILOT_LIMITS.maxPublishedPer24h, PILOT_LIMITS.maxAttemptsPer24h,
-    PILOT_LIMITS.maxAttemptsPerPilot, PILOT_LIMITS.maxPilotDays, PILOT_LIMITS.maxProviderCallsPerAttempt], [1, 2, 2, 14, 7, 1]);
+    PILOT_LIMITS.maxAttemptsPerPilot, PILOT_LIMITS.maxPilotDays, PILOT_LIMITS.maxProviderCallsPerAttempt], [1, 1, 2, 14, 7, 1]);
 });
 Deno.test("an unknown model price blocks generation", () => {
   assertEquals(worstCaseCredits([{ model: "vendor/unlisted", inputTokens: 100, outputTokens: 100 }]), null);
@@ -308,7 +308,7 @@ Deno.test("content routing: only news enters the pilot", () => {
 const rate = "Komiteen hevet styringsrenten med 0,25 prosentpoeng til 4,5 prosent i desember 2026. Arbeidsledigheten steg til 2,1 prosent i november. Banken hadde et overskudd på 1,2 millioner kroner i tredje kvartal. " + "Norges Bank opplyser at vedtaket var enstemmig. ".repeat(18);
 const rateContent = (claim: string) => `## Renten opp\n\n**Ingress:** Ifølge Norges Bank ble renten hevet. ${claim}\n\n### Bakgrunn\nNorges Bank begrunner beslutningen.\n\n### Norsk kontekst\n${"Rentenivået påvirker norske husholdninger med boliglån og bedrifter med gjeld. ".repeat(8)}\n\n### Konsekvenser\nMarkedet følger med.`;
 const rateGate = (claim: string, over: Partial<GateInput> = {}) => evaluateEditorialGate(gate({
-  source: sourceForUrl("https://www.norges-bank.no/aktuelt/x", SOURCE_REGISTRY), sourceUrl: "https://www.norges-bank.no/aktuelt/x", archivedSources: ["https://www.norges-bank.no/aktuelt/x"],
+  source: sourceForUrl("https://www.norges-bank.no/aktuelt/nyheter/Pressemeldinger/2026/x", SOURCE_REGISTRY), sourceUrl: "https://www.norges-bank.no/aktuelt/nyheter/Pressemeldinger/2026/x", archivedSources: ["https://www.norges-bank.no/aktuelt/nyheter/Pressemeldinger/2026/x"],
   evidence: rate, title: "Norges Bank hevet styringsrenten", metaDescription: "Norges Bank hevet styringsrenten, ifølge bankens egen pressemelding om rentemøtet.", content: rateContent(claim), ...over,
 }));
 Deno.test("a correct claim is verified on unit, size, period, direction and subject together", () => {
@@ -366,7 +366,8 @@ Deno.test("the assessment keeps evidence, structure, unverified claims and edito
 
 Deno.test("reuse terms cover named parts of a site, never the whole institution", () => {
   const nb = sourceForUrl("https://www.norges-bank.no/aktuelt/x", SOURCE_REGISTRY)!;
-  assert(inDocumentedScope("https://www.norges-bank.no/aktuelt/nyheter/2026/rente/", nb));
+  assert(inDocumentedScope("https://www.norges-bank.no/aktuelt/nyheter/Pressemeldinger/2026/2026-12-17-rente/", nb));
+  assert(!inDocumentedScope("https://www.norges-bank.no/aktuelt/nyheter/Foredrag-og-taler/2026/x/", nb));
   assert(!inDocumentedScope("https://www.norges-bank.no/tema/Sedler-og-mynter/", nb));
   const outside = rateGate("Styringsrenten ble hevet med 0,25 prosentpoeng.", { sourceUrl: "https://www.norges-bank.no/tema/Sedler-og-mynter/x", archivedSources: ["https://www.norges-bank.no/tema/Sedler-og-mynter/x"] });
   assertEquals(outside.review, ["source_page_outside_documented_reuse_scope"]);
@@ -386,4 +387,31 @@ Deno.test("the budget covers every provider call an attempt makes, with the mode
   assertEquals(Object.keys(PILOT_MODELS).sort(), ["embedding", "generation"]);
   assertEquals(PILOT_MODELS.embedding, EMBED_MODEL);
   assert(Object.values(PILOT_MODELS).every((model) => model in MODEL_PRICES));
+});
+
+// --- successor pilot: persistent source allowlist, cap and profile ---------
+const nbScope = { pilot_id: "x", active: true, source_prefixes: ["norges-bank.no/aktuelt/nyheter/pressemeldinger/"], max_published_per_24h: 1, content_profile: "short_news" };
+Deno.test("a pilot scope that is missing, malformed or over the cap allows nothing", () => {
+  for (const raw of [null, undefined, "x", {}, { ...nbScope, source_prefixes: [] }, { ...nbScope, source_prefixes: ["norges-bank.no"] },
+    { ...nbScope, source_prefixes: ["*"] }, { ...nbScope, max_published_per_24h: 2 }, { ...nbScope, max_published_per_24h: 0 },
+    { ...nbScope, content_profile: "long" }, { ...nbScope, active: "true" }]) {
+    assertEquals(parsePilotScope(raw), null);
+  }
+  assertEquals(parsePilotScope(nbScope), { active: true, sourcePrefixes: nbScope.source_prefixes, maxPublishedPer24h: 1, contentProfile: "short_news" });
+});
+Deno.test("a Norges Bank pilot reads only Norges Bank press releases: SSB and other paths stay outside", () => {
+  const scope = parsePilotScope(nbScope)!;
+  const inside = (url: string) => inPilotScope(sourceKey(url), scope);
+  assert(inside("https://www.norges-bank.no/aktuelt/nyheter/Pressemeldinger/2026/2026-12-17-rente/"));
+  assert(!inside("https://www.norges-bank.no/aktuelt/nyheter/Foredrag-og-taler/2026/x/"));
+  assert(!inside("https://www.ssb.no/priser-og-prisindekser/konsumpriser/artikler/x"));
+  assert(!inside("https://evilnorges-bank.no/aktuelt/nyheter/Pressemeldinger/x"));
+  assert(!inside("https://norges-bank.no.example.com/aktuelt/nyheter/Pressemeldinger/x"));
+  assert(!inPilotScope(null, scope));
+  assertEquals(["norges-bank.no", "ssb.no", "federalreserve.gov", null].map((h) => feedInPilotScope(h, scope)), [true, false, false, false]);
+});
+Deno.test("Norges Bank is used for own reporting with credit and link, never as an adapted copy or with its images", () => {
+  const nb = SOURCE_REGISTRY.find((s) => s.id === "norges-bank")!;
+  assertEquals([nb.rights, nb.licence?.adaptation, nb.licence?.creditLicence, nb.evidencePaths], ["reuse_with_source", false, undefined, ["/aktuelt/nyheter/pressemeldinger/"]]);
+  assert(/Egen journalistisk omtale/.test(nb.licence?.use ?? "") && /bilder/.test(nb.licence?.use ?? ""));
 });

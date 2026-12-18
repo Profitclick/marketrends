@@ -29,7 +29,7 @@ export function pilotSwitches(env: Env = denoEnv) {
 /** Maximums, not targets. The database ledger enforces the same numbers. */
 export const PILOT_LIMITS = {
   maxPublishedPerRun: 1,
-  maxPublishedPer24h: 2,
+  maxPublishedPer24h: 1,
   maxAttemptsPerRun: 1,
   maxAttemptsPer24h: 2,
   maxAttemptsPerPilot: 14,
@@ -130,4 +130,42 @@ export function attemptBlockers(state: LedgerState, estimatedCredits: number | n
   if (state.attemptsTotal >= PILOT_LIMITS.maxAttemptsPerPilot) reasons.push("pilot_attempt_limit");
   if (state.candidateAlreadyProcessed) reasons.push("candidate_already_processed");
   return reasons;
+}
+
+/** A pilot's persistent record as editorial_pilot_scope returns it. */
+export type PilotScope = {
+  active: boolean;
+  sourcePrefixes: string[];            // lower-case "host/path-prefix" a source page must start with
+  maxPublishedPer24h: number;
+  contentProfile: "standard" | "short_news";
+};
+
+const PREFIX = /^[a-z0-9-]+(\.[a-z0-9-]+)+\//;
+
+/** Null for anything that is not a complete, well-formed record: an unreadable scope allows nothing. */
+export function parsePilotScope(raw: unknown): PilotScope | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const prefixes = r.source_prefixes;
+  if (typeof r.active !== "boolean" || !Array.isArray(prefixes) || prefixes.length === 0 ||
+      !prefixes.every((p) => typeof p === "string" && PREFIX.test(p)) ||
+      !Number.isInteger(r.max_published_per_24h) || (r.max_published_per_24h as number) < 1 ||
+      (r.max_published_per_24h as number) > PILOT_LIMITS.maxPublishedPer24h ||
+      (r.content_profile !== "standard" && r.content_profile !== "short_news")) return null;
+  return {
+    active: r.active, sourcePrefixes: prefixes as string[],
+    maxPublishedPer24h: r.max_published_per_24h as number, contentProfile: r.content_profile,
+  };
+}
+
+/** True when a source key ("host/path", as discovery and the ledger build it) is inside the pilot's allowlist. */
+export function inPilotScope(sourceKey: string | null, scope: PilotScope): boolean {
+  if (!sourceKey) return false;
+  const key = sourceKey.toLowerCase();
+  return scope.sourcePrefixes.some((prefix) => key.startsWith(prefix));
+}
+
+/** True when a feed's host belongs to the allowlist, so a pilot run never reads another source's feed. */
+export function feedInPilotScope(feedHost: string | null, scope: PilotScope): boolean {
+  return !!feedHost && scope.sourcePrefixes.some((prefix) => prefix.split("/")[0] === feedHost);
 }

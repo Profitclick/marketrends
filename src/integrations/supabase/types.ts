@@ -944,27 +944,36 @@ export type Database = {
         Row: {
           authorized_at: string
           budget_credits: number
+          content_profile: string
           expires_at: string
           id: string
           killed_at: string | null
+          max_published_per_24h: number
           singleton: boolean
+          source_prefixes: string[]
         }
         ComputedFields: never
         Insert: {
           authorized_at?: string
           budget_credits: number
+          content_profile?: string
           expires_at: string
-          id: string
+          id?: string
           killed_at?: string | null
+          max_published_per_24h?: number
           singleton?: boolean
+          source_prefixes?: string[]
         }
         Update: {
           authorized_at?: string
           budget_credits?: number
+          content_profile?: string
           expires_at?: string
           id?: string
           killed_at?: string | null
+          max_published_per_24h?: number
           singleton?: boolean
+          source_prefixes?: string[]
         }
         Relationships: []
       }
@@ -2443,6 +2452,7 @@ export type Database = {
       }
       deterministic_alias_pass: { Args: { _limit?: number }; Returns: Json }
       deterministic_enrich_batch: { Args: { _limit?: number }; Returns: Json }
+      editorial_pilot_scope: { Args: { _pilot_id: string }; Returns: Json }
       editorial_source_key: { Args: { _url: string }; Returns: string }
       find_entity_by_normalized_name: {
         Args: { _name: string }

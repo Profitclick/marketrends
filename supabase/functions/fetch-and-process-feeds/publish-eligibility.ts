@@ -1,3 +1,5 @@
+export type ContentProfile = 'standard' | 'short_news';
+
 export interface PublishEligibilityInput {
   qualityScore: number;
   scoreSource: string;
@@ -15,6 +17,8 @@ export interface PublishEligibilityInput {
   autoPublishEnabled: boolean;
   publishedLast24h: number;
   autoPublishedThisRun: number;
+  /** Set from the pilot's own persistent record; anything else is the standard profile. */
+  contentProfile?: ContentProfile;
 }
 
 export interface PublishEligibilityResult {
@@ -26,6 +30,9 @@ export const AUTO_PUBLISH_LIMITS = {
   minQualityScore: 0.88,
   minPreScore: 0.55,
   minContentWords: 450,
+  // Concise statistical briefs and factual breaking news in a pilot approved for this profile.
+  // Every other requirement is unchanged.
+  minContentWordsShortNews: 350,
   minSourceEvidenceChars: 800,
   maxPublishedPer24h: 6,
   maxPublishedPerRun: 2,
@@ -52,7 +59,8 @@ export function evaluatePublishEligibility(input: PublishEligibilityInput): Publ
   if (input.preScore < AUTO_PUBLISH_LIMITS.minPreScore) reasons.push('pre_ai_score_below_threshold');
   if (input.title.length < 10 || input.title.length > 110 || titleWords < 2 || titleWords > 22) reasons.push('title_not_news_eligible');
   if (!input.metaDescription || input.metaDescription.length < 100 || input.metaDescription.length > 170) reasons.push('meta_description_out_of_range');
-  if (contentWords < AUTO_PUBLISH_LIMITS.minContentWords) reasons.push('content_too_thin');
+  const minWords = input.contentProfile === 'short_news' ? AUTO_PUBLISH_LIMITS.minContentWordsShortNews : AUTO_PUBLISH_LIMITS.minContentWords;
+  if (contentWords < minWords) reasons.push('content_too_thin');
   if (!/norsk kontekst/i.test(input.content)) reasons.push('missing_norwegian_context');
   if (!/konsekvenser/i.test(input.content)) reasons.push('missing_consequences_section');
   if (input.tagsLength < 3) reasons.push('insufficient_tags');

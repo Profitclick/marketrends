@@ -53,3 +53,30 @@ Deno.test("daily cap blocks scaled publishing", () => {
   assertEquals(r.eligible, false);
   assertEquals(r.reasons.includes('daily_publish_cap_reached'), true);
 });
+
+// Short-news profile: only a pilot whose persistent record names it gets the 350-word minimum.
+const brief = (words: number) => ({ ...base, content: "fakta ".repeat(words - 3) + "Norsk kontekst Konsekvenser" });
+
+Deno.test("short-news profile accepts a complete 350-word brief and still blocks 349 words", () => {
+  assertEquals(evaluatePublishEligibility({ ...brief(349), contentProfile: "short_news" }).reasons, ["content_too_thin"]);
+  assertEquals(evaluatePublishEligibility({ ...brief(350), contentProfile: "short_news" }).eligible, true);
+});
+
+Deno.test("the 16 Dec SSB brief (361 words) passes only under the short-news profile", () => {
+  assertEquals(evaluatePublishEligibility(brief(361)).reasons, ["content_too_thin"]);
+  assertEquals(evaluatePublishEligibility({ ...brief(361), contentProfile: "standard" }).reasons, ["content_too_thin"]);
+  assertEquals(evaluatePublishEligibility({ ...brief(361), contentProfile: "short_news" }).eligible, true);
+});
+
+Deno.test("short-news profile waives nothing but the word count", () => {
+  const short = { ...brief(361), contentProfile: "short_news" as const };
+  const blocked = (over: Record<string, unknown>) => evaluatePublishEligibility({ ...short, ...over }).reasons;
+  assertEquals(blocked({ sourceEvidenceChars: 300 }), ["insufficient_source_evidence"]);
+  assertEquals(blocked({ sourceApprovedForAutoPublish: false }), ["source_not_trusted_for_auto_publish"]);
+  assertEquals(blocked({ semanticDecision: "merge" }), ["semantic_duplicate_or_merge"]);
+  assertEquals(blocked({ semanticAvailable: false, semanticDecision: "unavailable" }), ["semantic_dedup_unavailable", "semantic_duplicate_or_merge"]);
+  assertEquals(blocked({ qualityScore: 0.5 }), ["quality_score_below_threshold"]);
+  assertEquals(blocked({ autoPublishEnabled: false }), ["auto_publish_not_enabled"]);
+  assertEquals(blocked({ content: "fakta ".repeat(360) + "Konsekvenser" }), ["missing_norwegian_context"]);
+  assertEquals(blocked({ content: "fakta ".repeat(360) + "Norsk kontekst" }), ["missing_consequences_section"]);
+});

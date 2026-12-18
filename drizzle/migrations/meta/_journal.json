@@ -120,6 +120,13 @@
       "when": 1796861207993,
       "tag": "0016_organic_growth_v1_gate_a_registry_and_pilot_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797613480874,
+      "tag": "0017_editorial_pilot_successor_identity",
+      "breakpoints": true
     }
   ]
 }
