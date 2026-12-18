@@ -5,6 +5,8 @@ import { COMPOUND_INTEREST_SLUG, getLiveTool, type LiveTool } from "./registry";
 export const GUIDE_TOOLS: Readonly<Record<string, string>> = {
   // Guiden forklarer månedlig spareavtale i indeksfond og rentes rente-effekten over 20–30 år.
   "slik-investerer-du-i-indeksfond": COMPOUND_INTEREST_SLUG,
+  // Guiden forklarer formelen kalkulatoren bruker; kalkulatoren eier selve utregningen.
+  "renters-rente": COMPOUND_INTEREST_SLUG,
 };
 
 export function toolForGuide(guideSlug: string | null | undefined): LiveTool | null {

@@ -6,6 +6,10 @@ test("indeksfond-guiden peker til renters rente-kalkulatoren", () => {
   expect(toolForGuide("slik-investerer-du-i-indeksfond")?.slug).toBe(COMPOUND_INTEREST_SLUG);
 });
 
+test("renters rente-guiden peker til renters rente-kalkulatoren", () => {
+  expect(toolForGuide("renters-rente")?.slug).toBe(COMPOUND_INTEREST_SLUG);
+});
+
 test("guider som ikke er oppført, får ingen kalkulator", () => {
   for (const slug of ["slik-lanserer-du-en-saas", "slik-bygger-du-en-ai-bedrift", "slik-starter-du-en-startup-i-norge", "slik-bruker-du-ai-til-markedsforing", "slik-validerer-du-en-forretningside", "toString", "", null, undefined]) {
     expect(toolForGuide(slug)).toBeNull();
