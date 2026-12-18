@@ -9,6 +9,8 @@ import { SEOHead } from "@/components/SEOHead";
 import { ArticleContent } from "@/components/ArticleContent";
 import { DiscoveryFooter } from "@/components/DiscoveryFooter";
 import { ContextualLinks } from "@/components/ContextualLinks";
+import { ToolCallout } from "@/components/tools/ArticleToolCallout";
+import { toolForGuide } from "@/lib/tools/guideTools";
 import { Home, ChevronRight, Clock, Gauge } from "lucide-react";
 
 export default function GuidePage({ initialData }: { initialData?: GuideRoutePage } = {}) {
@@ -47,6 +49,7 @@ export default function GuidePage({ initialData }: { initialData?: GuideRoutePag
   const faqs = Array.isArray(page.faq_json) ? page.faq_json as { q: string; a: string }[] : [];
   const resources = Array.isArray(page.resources_json) ? page.resources_json as { title: string; note?: string }[] : [];
   const seo = guideMetadata(page);
+  const guideTool = toolForGuide(page.slug);
 
   return (
     <div className="min-h-dvh bg-background">
@@ -86,6 +89,8 @@ export default function GuidePage({ initialData }: { initialData?: GuideRoutePag
           )}
 
           {page.content && <div className="my-10"><ArticleContent content={page.content} /></div>}
+
+          {guideTool && <ToolCallout tool={guideTool} />}
 
           {resources.length > 0 && (
             <section className="border-t border-border pt-8 mt-10">

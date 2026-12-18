@@ -1,11 +1,10 @@
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { findRelevantTool, type ToolMatchArticle } from "@/lib/tools/contextualTool";
+import type { LiveTool } from "@/lib/tools/registry";
 
-/** Høyst én kalkulator per artikkel. Gir ingenting, heller ikke en tom ramme, når ingen kalkulator passer. */
-export const ArticleToolCallout = ({ article }: { article: ToolMatchArticle }) => {
-  const tool = findRelevantTool(article);
-  if (!tool) return null;
+/** Selve rammen. Brukes av artikler (automatisk treff) og guider (redaksjonelt valgt kalkulator). */
+export const ToolCallout = ({ tool }: { tool: LiveTool }) => {
   const Icon = tool.icon;
   const headingId = `verktoy-${tool.slug}`;
 
@@ -35,6 +34,12 @@ export const ArticleToolCallout = ({ article }: { article: ToolMatchArticle }) =
       </div>
     </aside>
   );
+};
+
+/** Høyst én kalkulator per artikkel. Gir ingenting, heller ikke en tom ramme, når ingen kalkulator passer. */
+export const ArticleToolCallout = ({ article }: { article: ToolMatchArticle }) => {
+  const tool = findRelevantTool(article);
+  return tool ? <ToolCallout tool={tool} /> : null;
 };
 
 export default ArticleToolCallout;
