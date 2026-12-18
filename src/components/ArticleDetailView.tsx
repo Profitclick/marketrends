@@ -20,6 +20,7 @@ import { FreshnessBadge } from "@/components/FreshnessBadge";
 import { ReadingProgress } from "@/components/ReadingProgress";
 import { RecommendedForYou } from "@/components/RecommendedForYou";
 import { ContextualLinks } from "@/components/ContextualLinks";
+import { ArticleToolCallout } from "@/components/tools/ArticleToolCallout";
 import { SEOHead } from "@/components/SEOHead";
 import { Badge } from "@/components/ui/badge";
 import { ExternalLink, Home, ChevronRight } from "lucide-react";
@@ -212,6 +213,8 @@ export const ArticleDetailView = ({ article, allArticles }: ArticleDetailViewPro
                 lead={article.meta_description}
               />
             </div>
+
+            <ArticleToolCallout article={article} />
 
             <ContinueReading articleId={article.id} category={article.category} />
 
