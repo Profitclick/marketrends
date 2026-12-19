@@ -343,7 +343,8 @@ Deno.test("plain counts and years are claims too", () => {
   assertEquals(rateGate("Neste rentemøte er varslet til 2028.").review, ["unsupported_year:2028"]);
 });
 Deno.test("legal, regulatory and sensitive financial statements need the same statement and parties in the source", () => {
-  assertEquals(rateGate("DNB er ilagt et overtredelsesgebyr.").review, ["unverified_sensitive_claim:penalty"]);
+  // DNB is also a party the source never names.
+  assertEquals(rateGate("DNB er ilagt et overtredelsesgebyr.").review, ["unverified_sensitive_claim:penalty", "unverified_named_party:DNB"]);
   assertEquals(rateGate("Banken er begjært konkurs.").review, ["unverified_sensitive_claim:insolvency"]);
   assertEquals(rateGate("Reglene trer i kraft neste år.").review, ["unverified_sensitive_claim:in_force"]);
   // The statement is in the source, but about another party.

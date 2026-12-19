@@ -124,3 +124,54 @@ Deno.test("Gate D: fourteen worst-case attempts fit the 0.55 credit budget", () 
   const ceiling = attemptCostCeiling(12000, Date.parse("2026-12-11T12:00:00Z"));
   assert(ceiling !== null && ceiling * PILOT_LIMITS.maxAttemptsPerPilot <= 0.55, String(ceiling));
 });
+
+// Gate J: names and Norwegian attribution in the headline, description and lead (testdata/jurisdiction-cases.json).
+import { leadOf, unsupportedNorwegianAttribution, unverifiedNamedParties } from "./editorial-gate.ts";
+const jurisdiction = load("jurisdiction-cases.json").cases as { slug: string; sourceUrl: string; title: string; metaDescription: string; lead: string; evidence: string }[];
+const caseOf = (part: string) => {
+  const c = jurisdiction.find((x) => x.slug.includes(part));
+  assert(c, part);
+  const src = sourceForUrl(c.sourceUrl);
+  return { names: unverifiedNamedParties(c.title, c.metaDescription, c.lead, c.evidence, src), norway: unsupportedNorwegianAttribution(c.title, c.metaDescription, c.lead, c.evidence, src) };
+};
+Deno.test("Gate J: the invented name Henrik Løkke is not in the source and Norway is not its subject", () => {
+  const out = caseOf("henrik-lokke");
+  assert(out.names.includes("Løkke"), out.names.join());
+  assert(out.norway.includes("title") && out.norway.includes("lead"), out.norway.join());
+});
+Deno.test("Gate J: KAST, Kalshi, Moomoo and Gillibrand headlines tie a foreign event to Norway without source support", () => {
+  for (const part of ["tidligere-binance", "norske-kryptoborser", "moomoo", "norsk-krypto-regulering"]) assert(caseOf(part).norway.includes("title"), part);
+  // The real parties the source names are not flagged.
+  for (const [part, name] of [["tidligere-binance", "Binance"], ["tidligere-binance", "KAST"], ["tidligere-binance", "Jaffe"], ["moomoo", "Kalshi"], ["norsk-krypto-regulering", "Gillibrand"]]) {
+    assert(!caseOf(part!).names.includes(name!), `${part}:${name}`);
+  }
+});
+Deno.test("Gate J: all five verified examples end in REVIEW_REQUIRED on the new checks, never PUBLISH", () => {
+  const sec = SOURCE_REGISTRY.find((s) => s.id === "sec")!;
+  for (const c of jurisdiction) {
+    // Even from an approved foreign primary source with every other control passed.
+    const out = evaluateEditorialGate(gateInput(`${c.lead}\n\n### Bakgrunn\nTekst.`, { source: sec, sourceUrl: "https://www.sec.gov/newsroom/press-releases/2026-1", archivedSources: ["https://www.sec.gov/newsroom/press-releases/2026-1"], evidence: c.evidence, title: c.title, metaDescription: c.metaDescription }));
+    assertEquals(out.decision, "REVIEW_REQUIRED", c.slug);
+    assert(out.review.some((r) => r.startsWith("norwegian_attribution_unsupported:") || r.startsWith("unverified_named_party:")), c.slug);
+    assert(out.assessment.unverifiedClaims.some((r) => /^(norwegian_attribution_unsupported|unverified_named_party)/.test(r)), c.slug);
+  }
+});
+Deno.test("Gate J: aliases, compounds and Norwegian context analysis are not flagged; a source naming Norway is left to the editor's other checks", () => {
+  const sec = SOURCE_REGISTRY.find((s) => s.id === "sec")!;
+  const evidence = "The Federal Reserve held its policy rate. Congress is debating AI rules, said Jerome Powell. China was mentioned.";
+  assertEquals(unverifiedNamedParties("Powell: Kongressen må se på KI", "Fed-sjef Jerome Powell viser til Kina.", "", evidence, sec), []);
+  assertEquals(unverifiedNamedParties("Powell og Yellen advarer", "", "", evidence, sec), ["Yellen"]);
+  assertEquals(unsupportedNorwegianAttribution("Fed holder renten: dette betyr det for norske lån", "Beslutningen kan få betydning for norske renter.", "", evidence, sec), []);
+  assertEquals(unsupportedNorwegianAttribution("Fed holder renten i Norge", "Norske banker følger etter.", "", evidence, sec), ["title", "description"]);
+  assertEquals(unsupportedNorwegianAttribution("Fed holder renten i Norge", "", "", `${evidence} Norway's central bank also held.`, sec), []);
+});
+Deno.test("Gate J: Norwegian primary sources are not subject to the attribution check and the SSB draft still passes", () => {
+  assert(source?.norwegian);
+  assertEquals(unsupportedNorwegianAttribution(corrected.title, corrected.metaDescription, leadOf(corrected.content), pilot.evidence, source), []);
+  assertEquals(unverifiedNamedParties(corrected.title, corrected.metaDescription, leadOf(corrected.content), pilot.evidence, source), []);
+  assertEquals(unverifiedNamedParties(pilot.title, pilot.metaDescription, leadOf(pilot.content), pilot.evidence, source), []);
+  const nb = SOURCE_REGISTRY.find((s) => s.id === "norges-bank")!;
+  const nbEvidence = "Norges Banks komité for pengepolitikk og finansiell stabilitet har besluttet å holde styringsrenten uendret, sier sentralbanksjef Ida Wolden Bache.";
+  assertEquals(unverifiedNamedParties("Norges Bank holder styringsrenten uendret", "Sentralbanksjef Ida Wolden Bache viser til inflasjonen.", "## Norges Bank holder renten\n\n**Ingress:** Norges Bank holdt styringsrenten uendret, ifølge sentralbanksjef Ida Wolden Bache.", nbEvidence, nb), []);
+  assertEquals(unsupportedNorwegianAttribution("Norges Bank holder styringsrenten uendret", "Norske husholdninger får uendret rente.", "", nbEvidence, nb), []);
+});

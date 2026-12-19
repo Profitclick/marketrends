@@ -39,7 +39,8 @@ export type GateAssessment = {
   structuralValidation: string[];     // failed format, limit, source and duplicate checks
   unverifiedClaims: string[];         // factual claims the source text does not support
   editorialJudgement: string[];       // points only an editor can settle
-  // Statements without a figure, a year or a sensitive term are not checked by any rule here.
+  // Statements without a figure, a year or a sensitive term are not checked by any rule here;
+  // a name or a mention of Norway found in the source does not verify what is said about it.
   notMachineVerified: "non_numeric_claims";
 };
 export type GateResult = { decision: GateDecision; reject: string[]; review: string[]; assessment: GateAssessment };
@@ -336,13 +337,76 @@ export function undocumentedClaims(article: string, evidence: string): string[] 
   return out;
 }
 
+/**
+ * Forms a Norwegian article uses for a name that an English-language source writes differently.
+ * A name counts as carried by the source when the source has the name or one of these forms.
+ */
+const NAME_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  ki: ["ai", "artificial intelligence"], bnp: ["gdp", "bruttonasjonalprodukt"], bni: ["gni", "bruttonasjonalinntekt"],
+  kpi: ["cpi", "konsumprisindeks", "consumer price"], fn: ["un", "united nations"], esb: ["ecb", "european central bank"],
+  fed: ["federal reserve"], kongressen: ["congress"], senatet: ["senate"], høyesterett: ["supreme court"],
+  finansdepartementet: ["treasury", "finance ministry", "ministry of finance"], europakommisjonen: ["european commission"],
+  europaparlamentet: ["european parliament"], verdensbanken: ["world bank"], pengefondet: ["imf", "monetary fund"],
+  kina: ["china", "chinese"], storbritannia: ["britain", "british", "united kingdom", "uk"], tyskland: ["germany", "german"],
+  frankrike: ["france", "french"], russland: ["russia"], ukraina: ["ukraine"], sverige: ["sweden", "swedish"], danmark: ["denmark", "danish"],
+  midtøsten: ["middle east"], hvite: ["white house"], wall: ["wall street"],
+};
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Is this name, a Norwegian inflection of it or a documented alias present in the source text? */
+function nameCarried(name: string, haystack: string): boolean {
+  const lower = name.toLowerCase();
+  const stem = lower.length >= 7 ? lower.replace(/(?:ene|ens|ets|en|et)$/u, "") : lower;
+  return [lower, stem, ...(NAME_ALIASES[lower] ?? [])].some((form) => form.length >= 5 ? haystack.includes(form) : word(escapeRe(form)).test(haystack));
+}
+/** The headline line and ingress of an article: everything before its first sub-heading. */
+export const leadOf = (content: string) => content.split(/^###\s/m)[0] ?? "";
+
+/**
+ * Persons, companies and institutions named in the headline, description or lead that the
+ * source text does not name. A sentence's first word is skipped unless it is an acronym, and
+ * the capitalised part of a compound ("Binance-sjef") is the name. Absence sends the article
+ * to an editor; presence is not verification of what the article says about that party.
+ */
+export function unverifiedNamedParties(title: string, description: string, lead: string, evidence: string, source: SourceEntry | null): string[] {
+  const haystack = `${evidence} ${source?.name ?? ""} ${source?.id ?? ""} ${source?.host ?? ""}`.toLowerCase();
+  const out: string[] = [];
+  for (const sentence of sentences(`${title}\n${description}\n${lead}`)) {
+    const first = sentence.match(/[\p{L}\p{N}&][\p{L}\p{N}&.\-]*/u)?.[0]?.replace(/[.\-]+$/, "") ?? "";
+    for (const token of namedParties(sentence)) {
+      for (const name of token.split("-").filter((part) => /^\p{Lu}/u.test(part) && part.length >= 2 && !GENERIC_NAMES.has(part))) {
+        const leading = first === token || first === `${token}s`;
+        if (leading && name !== name.toUpperCase()) continue;
+        if (!nameCarried(name, haystack) && !out.includes(name)) out.push(name);
+      }
+    }
+  }
+  return out;
+}
+
+const NORWAY_CLAIM = word("norge\\p{L}*|norsk\\p{L}*|nordm[ae]nn\\p{L}*");
+const NORWAY_IN_SOURCE = /norw(?:ay|egian)|norge|norsk|nordm[ae]nn|\boslo\b/i;
+// Wording that marks a sentence as Marketrends' own analysis of consequences for Norway.
+const NORWEGIAN_CONTEXT = word("betyr|betydning\\p{L}*|påvirk\\p{L}*|konsekvens\\p{L}*|relevan\\p{L}*|implikasjon\\p{L}*|ringvirkning\\p{L}*");
+
+/**
+ * Where the headline, description or lead ties the event to Norway although the source is not
+ * Norwegian and its text never mentions Norway. A sentence worded as analysis of consequences
+ * for Norway is context, not attribution, and is left to the "Norsk kontekst" check. A source
+ * that does mention Norway is not proof that the attribution is right; that stays unverified.
+ */
+export function unsupportedNorwegianAttribution(title: string, description: string, lead: string, evidence: string, source: SourceEntry | null): string[] {
+  if (source?.norwegian === true || NORWAY_IN_SOURCE.test(evidence)) return [];
+  const attributed = (text: string) => sentences(text).some((s) => NORWAY_CLAIM.test(s) && !NORWEGIAN_CONTEXT.test(s));
+  return [["title", title], ["description", description], ["lead", lead]].filter(([, text]) => attributed(text ?? "")).map(([where]) => where!);
+}
+
 function section(content: string, heading: RegExp): string {
   const parts = content.split(/^#{2,3}\s+/m);
   return parts.find((part) => heading.test(part.split("\n")[0] ?? "")) ?? "";
 }
 
 const CATEGORY: readonly [RegExp, keyof Omit<GateAssessment, "verifiedSourceEvidence" | "notMachineVerified">][] = [
-  [/^(unsupported_|figure_|unverified_sensitive_claim|undocumented_claim|legal_claim|insufficient_source_evidence|source_not_reachable)/, "unverifiedClaims"],
+  [/^(unsupported_|figure_|unverified_sensitive_claim|unverified_named_party|norwegian_attribution_unsupported|undocumented_claim|legal_claim|insufficient_source_evidence|source_not_reachable)/, "unverifiedClaims"],
   [/^(norwegian_context_missing|investment_advice_language|no_existing_topic|search_intent_conflict|not_a_news_article|duplicate_check_not_clean)/, "editorialJudgement"],
   [/./, "structuralValidation"],
 ];
@@ -411,6 +475,10 @@ export function evaluateEditorialGate(input: GateInput): GateResult {
   const sensitive = unverifiedSensitiveClaims(article, input.evidence, input.source?.name ?? "");
   flag("unverified_sensitive_claim", sensitive);
   flag("undocumented_claim", undocumentedClaims(article, input.evidence));
+  // Names and Norwegian attribution in the headline, description and lead must be carried by the source.
+  const lead = leadOf(input.content);
+  flag("unverified_named_party", unverifiedNamedParties(input.title, input.metaDescription, lead, input.evidence, input.source));
+  flag("norwegian_attribution_unsupported", unsupportedNorwegianAttribution(input.title, input.metaDescription, lead, input.evidence, input.source));
   if (SENSITIVE.some((kind) => kind.claim.test(plain(article))) &&
       (input.source?.kind !== "primary" || !HEDGED.test(input.content))) {
     review.push("legal_claim_needs_review");

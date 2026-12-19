@@ -1,0 +1,50 @@
+{
+ "note": "Five published articles verified against their sources on 2026-12-18 and found to attribute a foreign event or an unnamed person to Norway. title, metaDescription and lead are Marketrends' own text as published; evidence is a short summary in our own words of what the source reports, with names as the source writes them. None of the sources mentions Norway.",
+ "cases": [
+  {
+   "slug": "henrik-lokke-norge-ma-regulere-kunstig-intelligens-na",
+   "articleId": "f8dfc291-52eb-4711-8036-06394d758c87",
+   "sourceUrl": "https://www.cnbc.com/2026/05/07/paul-tudor-jones-ai-regulation-warning.html",
+   "title": "Henrik Løkke: Norge må regulere kunstig intelligens nå",
+   "metaDescription": "Finansveteran Henrik Løkke advarer Norge om at forsinket regulering av kunstig intelligens kan gi Kina et forsprang, og understreker viktigheten av proaktive nasjonale strategier.",
+   "lead": "## Norge må regulere kunstig intelligens nå\n\n**Ingress:** Finansveteran Henrik Løkke mener Norge, i likhet med USA, har vært for sen med å etablere klare rammeverk for kunstig intelligens (KI). Han advarer om konkrete konsekvenser dersom ikke tiltak iverksettes raskt.",
+   "evidence": "Billionaire hedge fund manager Paul Tudor Jones told CNBC's Squawk Box that the U.S. is late to regulating AI and that governments need to watermark AI to tell real content from deepfakes. The European Union passed the AI Act in 2024 and the White House released a nationwide AI policy framework in March."
+  },
+  {
+   "slug": "tidligere-binance-sjef-til-norsk-kryptoselskap",
+   "articleId": "38e41d19-00ac-4d24-a370-db1a2bdbab75",
+   "sourceUrl": "https://www.coindesk.com/business/2026/03/03/ex-binance-comms-lead-joins-stablecoin-specialist-kast",
+   "title": "Tidligere Binance-sjef til norsk kryptoselskap",
+   "metaDescription": "Brad Jaffe, tidligere kommunikasjonsleder i kryptobørsen Binance, er ansatt som kommunikasjonsdirektør i det norske stablecoin-selskapet KAST. Endringen markerer en styrking av KASTs globale profil.",
+   "lead": "## Tidligere Binance-sjef tar lederrolle i KAST\n\n**Ingress:** Brad Jaffe, som tidligere ledet global kommunikasjon for kryptobørsen Binance, er nå ansatt som ny kommunikasjonsdirektør i det norske selskapet KAST. Dette trekket signaliserer en ambisjon om å styrke selskapets internasjonale tilstedeværelse innen stablecoin-markedet.",
+   "evidence": "Brad Jaffe, the former global communications leader at Binance, becomes chief communications officer at stablecoin specialist KAST."
+  },
+  {
+   "slug": "norske-kryptoborser-under-lupen-av-finansmyndigheter",
+   "articleId": "eb5bf05c-9373-4b6d-b519-4a3f006bd3c8",
+   "sourceUrl": "https://www.coindesk.com/news-analysis/2026/07/02/kalshi-and-prediction-market-sector-embroiled-in-mixed-bag-of-legal-fights-across-u-s",
+   "title": "Norske kryptobørser under lupen av finansmyndigheter",
+   "metaDescription": "Fragmenterte reguleringer og juridiske kamper preger prediksjonsmarked-sektoren globalt. Dette setter et press på norske aktører som opererer i et stadig strengere regulatorisk landskap.",
+   "lead": "## Prediksjonsmarked-sektoren møter juridisk motvind\n\n**Ingress:** Den globale prediksjonsmarked-sektoren, som inkluderer plattformer for handel med finansielle utfall, opplever økende regulatorisk press og juridiske utfordringer i USA. Dette har relevans for Norge, hvor lignende finansielle instrumenter og aktører også må navigere et komplekst regelverk.",
+   "evidence": "Kalshi and the prediction market sector are in legal fights with state gaming regulators across the U.S., arguing in court that state regulators should not have authority over them."
+  },
+  {
+   "slug": "moomoo-integrerer-prediksjonsmarked-mot-norge",
+   "articleId": "fac887b9-cd6b-4804-b8eb-f9aa2e94ef67",
+   "sourceUrl": "https://www.coindesk.com/business/2026/06/04/moomoo-expands-into-prediction-markets-through-kalshi-partnership",
+   "title": "Moomoo integrerer prediksjonsmarked mot Norge",
+   "metaDescription": "Netthandelsplattformen Moomoo utvider tilbudet med regulerte finansielle kontraktsprodukter via et nytt partnerskap, med potensial for norsk aksess.",
+   "lead": "## Moomoo lanserer prediksjonsmarked gjennom Kalshi-partnerskap\n\n**Ingress:** Handelsplattformen Moomoo integrerer nå såkalte 'event contracts' – finansielle kontrakter knyttet til fremtidige hendelser – direkte i sin app. Partnerskapet med den amerikanske børsen Kalshi åpner for nye investeringsmuligheter basert på forutsigelser om økonomiske data, valg og store sportsbegivenheter.",
+   "evidence": "Retail trading platform moomoo has partnered with Kalshi to offer CFTC-regulated event contracts tied to Federal Reserve decisions, inflation reports, elections and major sporting events directly within its app."
+  },
+  {
+   "slug": "norsk-krypto-regulering-uavklart-sentrale-punkter-gjenstar",
+   "articleId": "fea3ce8e-69f8-4adf-94a9-ba97c833ee8e",
+   "sourceUrl": "https://www.coindesk.com/policy/2026/05/06/crypto-bill-won-t-move-without-a-ban-on-officials-industry-ties-says-u-s-senator-gillibrand",
+   "title": "Norsk krypto-regulering uavklart – sentrale punkter gjenstår",
+   "metaDescription": "Nye lovforslag for kryptovaluta i USA møter motstand. En sentral uenighet gjelder forbud mot bindinger mellom offentlige personer og kryptobransjen, noe som også har implikasjoner for norsk tilnærming.",
+   "lead": "## Amerikansk regulatorisk uenighet kan påvirke global krypto-debatt\n\n**Ingress:** USA sliter med å få på plass ny lovgivning for kryptovaluta, der en av de mest omstridte punktene er et forslag om å forby koblinger mellom offentlige tjenestepersoner og kryptobransjen.",
+   "evidence": "U.S. Senator Kirsten Gillibrand, a Democratic negotiator for the Clarity Act, said the crypto bill cannot advance from the Senate without an ethics provision banning crypto ties for senior government officials, including the president."
+  }
+ ]
+}
