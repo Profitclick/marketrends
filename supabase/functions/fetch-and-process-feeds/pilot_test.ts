@@ -1,9 +1,9 @@
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { parseRSS } from "./rss-parse.ts";
-import { attemptBlockers, attemptCostCeiling, feedInPilotScope, inPilotScope, parsePilotScope, type LedgerState, MODEL_PRICES, PILOT_LIMITS, PILOT_MODELS, PRICE_SHEET, pilotSwitches, pricesValid, worstCaseCredits } from "./pilot-controls.ts";
+import { attemptBlockers, attemptCostCeiling, BUILD_ID, candidateScopeBlocker, feedInPilotScope, inPilotScope, parsePilotScope, type LedgerState, MODEL_PRICES, PILOT_LIMITS, PILOT_MODELS, PRICE_SHEET, pilotSwitches, pricesValid, worstCaseCredits } from "./pilot-controls.ts";
 import { EMBED_MODEL } from "../_shared/semantic.ts";
 import { discover, INDIRECT_RELEVANCE, sourceKey } from "./discovery.ts";
-import { checkFigures, evaluateEditorialGate, figures, type GateInput, unverifiedSensitiveClaims } from "./editorial-gate.ts";
+import { checkFigures, evaluateEditorialGate, figures, GATE_VERSION, type GateInput, unverifiedSensitiveClaims } from "./editorial-gate.ts";
 import { inDocumentedScope, SOURCE_REGISTRY, sourceForUrl } from "./source-registry.ts";
 import { evidenceFromHtml } from "./source-evidence.ts";
 import { evaluatePublishEligibility } from "./publish-eligibility.ts";
@@ -391,14 +391,16 @@ Deno.test("the budget covers every provider call an attempt makes, with the mode
 });
 
 // --- successor pilot: persistent source allowlist, cap and profile ---------
-const nbScope = { pilot_id: "x", active: true, source_prefixes: ["norges-bank.no/aktuelt/nyheter/pressemeldinger/"], max_published_per_24h: 1, content_profile: "short_news" };
+const NB_FEED = "52e8ce29-2dfa-4225-b56f-ac2d237bc839";
+const OTHER_FEED = "063a4054-e1cc-4461-8b1a-7fc20b873637";
+const nbScope = { pilot_id: "x", allowed_feed_id: NB_FEED, active: true, source_prefixes: ["norges-bank.no/aktuelt/nyheter/pressemeldinger/"], max_published_per_24h: 1, content_profile: "short_news" };
 Deno.test("a pilot scope that is missing, malformed or over the cap allows nothing", () => {
   for (const raw of [null, undefined, "x", {}, { ...nbScope, source_prefixes: [] }, { ...nbScope, source_prefixes: ["norges-bank.no"] },
     { ...nbScope, source_prefixes: ["*"] }, { ...nbScope, max_published_per_24h: 2 }, { ...nbScope, max_published_per_24h: 0 },
     { ...nbScope, content_profile: "long" }, { ...nbScope, active: "true" }]) {
     assertEquals(parsePilotScope(raw), null);
   }
-  assertEquals(parsePilotScope(nbScope), { active: true, sourcePrefixes: nbScope.source_prefixes, maxPublishedPer24h: 1, contentProfile: "short_news" });
+  assertEquals(parsePilotScope(nbScope), { active: true, allowedFeedId: NB_FEED, sourcePrefixes: nbScope.source_prefixes, maxPublishedPer24h: 1, contentProfile: "short_news" });
 });
 Deno.test("a Norges Bank pilot reads only Norges Bank press releases: SSB and other paths stay outside", () => {
   const scope = parsePilotScope(nbScope)!;
@@ -409,10 +411,65 @@ Deno.test("a Norges Bank pilot reads only Norges Bank press releases: SSB and ot
   assert(!inside("https://evilnorges-bank.no/aktuelt/nyheter/Pressemeldinger/x"));
   assert(!inside("https://norges-bank.no.example.com/aktuelt/nyheter/Pressemeldinger/x"));
   assert(!inPilotScope(null, scope));
-  assertEquals(["norges-bank.no", "ssb.no", "federalreserve.gov", null].map((h) => feedInPilotScope(h, scope)), [true, false, false, false]);
+  assertEquals(["norges-bank.no", "ssb.no", "federalreserve.gov", null].map((h) => feedInPilotScope(NB_FEED, h, scope)), [true, false, false, false]);
 });
 Deno.test("Norges Bank is used for own reporting with credit and link, never as an adapted copy or with its images", () => {
   const nb = SOURCE_REGISTRY.find((s) => s.id === "norges-bank")!;
   assertEquals([nb.rights, nb.licence?.adaptation, nb.licence?.creditLicence, nb.evidencePaths], ["reuse_with_source", false, undefined, ["/aktuelt/nyheter/pressemeldinger/"]]);
   assert(/Egen journalistisk omtale/.test(nb.licence?.use ?? "") && /bilder/.test(nb.licence?.use ?? ""));
+});
+
+// --- exact feed authorisation ---------------------------------------------
+const NB_PAGE = "norges-bank.no/aktuelt/nyheter/pressemeldinger/2026/2026-12-17-rente";
+Deno.test("the authorised feed id with an authorised path qualifies", () => {
+  const scope = parsePilotScope(nbScope)!;
+  assert(feedInPilotScope(NB_FEED, "norges-bank.no", scope));
+  assertEquals(candidateScopeBlocker(NB_FEED, NB_PAGE, scope), null);
+});
+Deno.test("another feed on the same domain is rejected: a host match alone authorises nothing", () => {
+  const scope = parsePilotScope(nbScope)!;
+  assert(!feedInPilotScope(OTHER_FEED, "norges-bank.no", scope));
+  assertEquals(candidateScopeBlocker(OTHER_FEED, NB_PAGE, scope), "feed_not_allowed");
+  assert(!feedInPilotScope(NB_FEED.toUpperCase(), "norges-bank.no", scope));
+});
+Deno.test("the authorised feed id with an unauthorised path is rejected", () => {
+  const scope = parsePilotScope(nbScope)!;
+  assertEquals(candidateScopeBlocker(NB_FEED, "norges-bank.no/aktuelt/nyheter/foredrag-og-taler/2026/x", scope), "source_not_allowed");
+  assertEquals(candidateScopeBlocker(NB_FEED, "ssb.no/priser/x", scope), "source_not_allowed");
+  assertEquals(candidateScopeBlocker(NB_FEED, null, scope), "source_not_allowed");
+});
+Deno.test("a missing feed identity is rejected, on the candidate and on the pilot", () => {
+  const scope = parsePilotScope(nbScope)!;
+  for (const missing of [null, undefined, ""]) {
+    assertEquals(candidateScopeBlocker(missing, NB_PAGE, scope), "feed_identity_missing");
+    assert(!feedInPilotScope(missing, "norges-bank.no", scope));
+  }
+  assertEquals(candidateScopeBlocker(NB_FEED, NB_PAGE, null), "feed_authorization_missing");
+  const { allowed_feed_id: _none, ...withoutFeed } = nbScope;
+  for (const raw of [withoutFeed, { ...nbScope, allowed_feed_id: null }, { ...nbScope, allowed_feed_id: "norges-bank.no" }, { ...nbScope, allowed_feed_id: "" }]) {
+    assertEquals(parsePilotScope(raw), null);
+  }
+});
+Deno.test("an expired or killed pilot is rejected whatever feed it names", () => {
+  const expired = parsePilotScope({ ...nbScope, active: false })!;
+  assertEquals(expired.active, false); // index.ts answers pilot_not_active before any fetch
+  assert(attemptBlockers(ledger({ pilotExpiresAt: "2026-12-09T21:59:59Z" }), 0.03, NOW).includes("pilot_expired"));
+  assert(attemptBlockers(ledger({ killedAt: "2026-12-09T20:00:00Z" }), 0.03, NOW).includes("pilot_killed"));
+});
+Deno.test("the deployed copy names its build and its gate revision", () => {
+  assertEquals([BUILD_ID, GATE_VERSION], ["feed-auth-2026-12-20", "gate-2026-12-19-named-party-attribution"]);
+});
+Deno.test("fetch-only ingestion asks for no generation and needs no pilot or feed authorisation", async () => {
+  const { ingestionMode } = await import("./mode.ts");
+  const mode = ingestionMode(JSON.parse('{"fetch_only":true}'));
+  assertEquals(mode, { dryRun: false, fetchOnly: true, autoPublish: false });
+  const src = await Deno.readTextFile(new URL("./index.ts", import.meta.url));
+  assert(src.includes("const generationRequested = !dryRun && !fetchOnly && !registryOnly;"));
+  // every reservation and every provider call sits after the fetch-only return
+  const exit = src.indexOf("if (dryRun || fetchOnly) {");
+  assert(exit > 0);
+  for (const call of ["reserve_editorial_pilot_attempt", "publish_editorial_pilot_article", "await processArticleWithAI("]) {
+    const at = src.indexOf(call);
+    assert(at > exit, call);
+  }
 });

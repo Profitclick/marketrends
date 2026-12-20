@@ -9,9 +9,9 @@ import { evaluatePublishEligibility } from "./publish-eligibility.ts";
 import { bindRegisteredCandidate, CANDIDATE_REGISTRY_JOB, parsePipelineRequest, registryRequest, requestedCandidateId } from "./candidate-registry.ts";
 import type { DbClient } from "../_shared/db.ts";
 import { parseRSS, type RSSItem } from "./rss-parse.ts";
-import { attemptCostCeiling, feedInPilotScope, inPilotScope, parsePilotScope, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
+import { attemptCostCeiling, BUILD_ID, candidateScopeBlocker, feedInPilotScope, parsePilotScope, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
 import { discover, sourceKey } from "./discovery.ts";
-import { evaluateEditorialGate } from "./editorial-gate.ts";
+import { evaluateEditorialGate, GATE_VERSION } from "./editorial-gate.ts";
 import { sourceForUrl } from "./source-registry.ts";
 import { nextRegisteredCandidate, pilotEligible, readPrimaryEvidence, registryObservations } from "./candidate-evidence.ts";
 import { withSourceAttribution } from "./source-attribution.ts";
@@ -277,6 +277,12 @@ serve(async (req) => {
       status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
+  // Version probe: reports which copy is deployed and does nothing else.
+  if (body.version_probe === true) {
+    return new Response(JSON.stringify({ ok: true, version_probe: true, build: BUILD_ID, gate: GATE_VERSION, ai_calls: 0 }), {
+      status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
   const { dryRun, fetchOnly, autoPublish: autoPublishRequested } = ingestionMode(body);
   // Three separate server-side switches, all off by default. The request can ask
   // for less than the server allows, never for more.
@@ -358,8 +364,8 @@ serve(async (req) => {
     if (feedsError) throw feedsError;
 
     // A pilot run reads only feeds of sources approved for automatic publishing; rotation is untouched.
-    const pilotFeed = (feed: { url: string }) => { const s = sourceForUrl(feed.url); return !!s && s.kind === 'primary' && s.autoPublish && !!pilotScope && feedInPilotScope(s.host, pilotScope); };
-    const feeds = (allFeeds || []).filter(feed => !pilotRun || pilotFeed(feed)).slice(0, RATE_LIMIT.maxFeedsPerRun);
+    const pilotFeed = (feed: { id: string; url: string }) => { const s = sourceForUrl(feed.url); return !!s && s.kind === 'primary' && s.autoPublish && !!pilotScope && feedInPilotScope(feed.id, s.host, pilotScope); };
+    const feeds = (allFeeds || []).filter(feed => !generationRequested || pilotFeed(feed)).slice(0, RATE_LIMIT.maxFeedsPerRun);
     console.log(`Processing ${feeds.length} of ${allFeeds?.length || 0} active feeds`);
 
     let totalProcessed = 0;
@@ -544,11 +550,12 @@ serve(async (req) => {
     let preReserved: string | null = null;
     if (bound && pilotRun) {
       const page = pilotPages?.get(keyOf(bound.item.link));
-      if (!pilotScope || !inPilotScope(keyOf(bound.item.link), pilotScope)) pilotStop = 'source_not_allowed';
+      const scopeBlocker = candidateScopeBlocker(bound.feedId, keyOf(bound.item.link), pilotScope);
+      if (scopeBlocker) pilotStop = scopeBlocker;
       else if (!page || page.reason !== null) pilotStop = `no_source_evidence:${page?.reason ?? 'not_read'}`;
       else {
         const { data: reservedId, error: reserveError } = await supabase.rpc('reserve_editorial_pilot_attempt', {
-          _pilot_id: pilotId, _run_id: runId, _source_url: bound.item.link, _estimated_credits: estimatedCredits,
+          _pilot_id: pilotId, _run_id: runId, _source_url: bound.item.link, _estimated_credits: estimatedCredits, _feed_id: bound.feedId,
         });
         if (reserveError || typeof reservedId !== 'string') pilotStop = reserveError?.message ?? 'attempt_not_reserved';
         else preReserved = reservedId;
@@ -579,6 +586,9 @@ serve(async (req) => {
     for (const { item, feedName, feedId } of queue) {
       const preScore = discoveryScore.get(keyOf(item.link)) ?? 0; // discovery is the score of record
       if (attempts >= PILOT_LIMITS.maxAttemptsPerRun || creditsDepleted || pilotStop) break;
+      // Exact feed and path, checked again here for every route into generation.
+      const queueBlocker = candidateScopeBlocker(feedId, keyOf(item.link), pilotScope);
+      if (queueBlocker) { pilotStop = queueBlocker; break; }
       totalProcessed++;
 
       // Layer 1 — exact/normalized source URL match
@@ -604,7 +614,7 @@ serve(async (req) => {
       // Persistent reservation before the provider call: budget, limits, kill switch,
       // expiry, concurrency and replay protection are enforced in the database.
       const { data: attemptId, error: reserveError } = preReserved ? { data: preReserved, error: null } : await supabase.rpc('reserve_editorial_pilot_attempt', {
-        _pilot_id: pilotId, _run_id: runId, _source_url: item.link, _estimated_credits: estimatedCredits,
+        _pilot_id: pilotId, _run_id: runId, _source_url: item.link, _estimated_credits: estimatedCredits, _feed_id: feedId,
       });
       if (reserveError || typeof attemptId !== 'string') {
         pilotStop = reserveError?.message ?? 'attempt_not_reserved';

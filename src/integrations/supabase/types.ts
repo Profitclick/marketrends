@@ -942,6 +942,7 @@ export type Database = {
       }
       editorial_pilot: {
         Row: {
+          allowed_feed_id: string | null
           authorized_at: string
           budget_credits: number
           content_profile: string
@@ -954,6 +955,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          allowed_feed_id?: string | null
           authorized_at?: string
           budget_credits: number
           content_profile?: string
@@ -965,6 +967,7 @@ export type Database = {
           source_prefixes?: string[]
         }
         Update: {
+          allowed_feed_id?: string | null
           authorized_at?: string
           budget_credits?: number
           content_profile?: string
@@ -975,7 +978,15 @@ export type Database = {
           singleton?: boolean
           source_prefixes?: string[]
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "editorial_pilot_allowed_feed_id_fkey"
+            columns: ["allowed_feed_id"]
+            isOneToOne: false
+            referencedRelation: "rss_feeds"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       editorial_pilot_attempts: {
         Row: {
@@ -983,6 +994,7 @@ export type Database = {
           article_id: string | null
           completed_at: string | null
           completion_tokens: number | null
+          feed_id: string | null
           gate_decision: string | null
           gate_reasons: NonNullable<Json>
           id: string
@@ -1002,6 +1014,7 @@ export type Database = {
           article_id?: string | null
           completed_at?: string | null
           completion_tokens?: number | null
+          feed_id?: string | null
           gate_decision?: string | null
           gate_reasons?: NonNullable<Json>
           id?: string
@@ -1020,6 +1033,7 @@ export type Database = {
           article_id?: string | null
           completed_at?: string | null
           completion_tokens?: number | null
+          feed_id?: string | null
           gate_decision?: string | null
           gate_reasons?: NonNullable<Json>
           id?: string
@@ -1039,6 +1053,13 @@ export type Database = {
             columns: ["article_id"]
             isOneToOne: false
             referencedRelation: "articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "editorial_pilot_attempts_feed_id_fkey"
+            columns: ["feed_id"]
+            isOneToOne: false
+            referencedRelation: "rss_feeds"
             referencedColumns: ["id"]
           },
           {
@@ -2557,6 +2578,7 @@ export type Database = {
       reserve_editorial_pilot_attempt: {
         Args: {
           _estimated_credits: number
+          _feed_id: string
           _pilot_id: string
           _run_id: string
           _source_url: string

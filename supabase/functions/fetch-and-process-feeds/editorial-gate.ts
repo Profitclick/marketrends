@@ -359,6 +359,8 @@ function nameCarried(name: string, haystack: string): boolean {
   return [lower, stem, ...(NAME_ALIASES[lower] ?? [])].some((form) => form.length >= 5 ? haystack.includes(form) : word(escapeRe(form)).test(haystack));
 }
 /** The headline line and ingress of an article: everything before its first sub-heading. */
+/** Marks the gate revision that carries the named-party and Norwegian-attribution checks. */
+export const GATE_VERSION = "gate-2026-12-19-named-party-attribution";
 export const leadOf = (content: string) => content.split(/^###\s/m)[0] ?? "";
 
 /**

@@ -135,25 +135,28 @@ export function attemptBlockers(state: LedgerState, estimatedCredits: number | n
 /** A pilot's persistent record as editorial_pilot_scope returns it. */
 export type PilotScope = {
   active: boolean;
+  allowedFeedId: string;               // the one rss_feeds row the pilot may generate from
   sourcePrefixes: string[];            // lower-case "host/path-prefix" a source page must start with
   maxPublishedPer24h: number;
   contentProfile: "standard" | "short_news";
 };
 
 const PREFIX = /^[a-z0-9-]+(\.[a-z0-9-]+)+\//;
+const FEED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Null for anything that is not a complete, well-formed record: an unreadable scope allows nothing. */
 export function parsePilotScope(raw: unknown): PilotScope | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   const prefixes = r.source_prefixes;
+  if (typeof r.allowed_feed_id !== "string" || !FEED_ID.test(r.allowed_feed_id)) return null; // no feed, no pilot
   if (typeof r.active !== "boolean" || !Array.isArray(prefixes) || prefixes.length === 0 ||
       !prefixes.every((p) => typeof p === "string" && PREFIX.test(p)) ||
       !Number.isInteger(r.max_published_per_24h) || (r.max_published_per_24h as number) < 1 ||
       (r.max_published_per_24h as number) > PILOT_LIMITS.maxPublishedPer24h ||
       (r.content_profile !== "standard" && r.content_profile !== "short_news")) return null;
   return {
-    active: r.active, sourcePrefixes: prefixes as string[],
+    active: r.active, allowedFeedId: r.allowed_feed_id, sourcePrefixes: prefixes as string[],
     maxPublishedPer24h: r.max_published_per_24h as number, contentProfile: r.content_profile,
   };
 }
@@ -165,7 +168,22 @@ export function inPilotScope(sourceKey: string | null, scope: PilotScope): boole
   return scope.sourcePrefixes.some((prefix) => key.startsWith(prefix));
 }
 
-/** True when a feed's host belongs to the allowlist, so a pilot run never reads another source's feed. */
-export function feedInPilotScope(feedHost: string | null, scope: PilotScope): boolean {
-  return !!feedHost && scope.sourcePrefixes.some((prefix) => prefix.split("/")[0] === feedHost);
+/**
+ * True only for the pilot's one authorised feed row. The host must match as well, but a host
+ * match alone never authorises a feed: a second feed on the same domain stays outside.
+ */
+export function feedInPilotScope(feedId: string | null | undefined, feedHost: string | null, scope: PilotScope): boolean {
+  return typeof feedId === "string" && feedId === scope.allowedFeedId &&
+    !!feedHost && scope.sourcePrefixes.some((prefix) => prefix.split("/")[0] === feedHost);
 }
+
+/** Why a candidate may not be reserved for this pilot, or null. Mirrors reserve_editorial_pilot_attempt. */
+export function candidateScopeBlocker(feedId: string | null | undefined, sourceKey: string | null, scope: PilotScope | null): string | null {
+  if (!scope) return "feed_authorization_missing";
+  if (typeof feedId !== "string" || !feedId) return "feed_identity_missing";
+  if (feedId !== scope.allowedFeedId) return "feed_not_allowed";
+  return inPilotScope(sourceKey, scope) ? null : "source_not_allowed";
+}
+
+/** Identifies the deployed copy of this function; returned by the version probe. */
+export const BUILD_ID = "feed-auth-2026-12-20";

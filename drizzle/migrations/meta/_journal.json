@@ -127,6 +127,13 @@
       "when": 1797613480874,
       "tag": "0017_editorial_pilot_successor_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797728151990,
+      "tag": "0018_editorial_pilot_exact_feed_authorization",
+      "breakpoints": true
     }
   ]
 }
