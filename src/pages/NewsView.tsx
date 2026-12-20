@@ -94,32 +94,6 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
     return () => { cancelled = true; };
   }, [slug, initialData]);
 
-  useEffect(() => {
-    const channel = supabase
-      .channel("articles-realtime")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "articles", filter: "published=eq.true" }, (payload) => {
-        const newArticle = { ...payload.new, archived_sources: payload.new.archived_sources as string[] | null, affiliate_partners: null } as RouteArticle;
-        setArticles((prev) => [newArticle, ...prev]);
-      })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "articles" }, (payload) => {
-        const updatedArticle = { ...payload.new, archived_sources: payload.new.archived_sources as string[] | null, affiliate_partners: null } as RouteArticle;
-        if (updatedArticle.published) {
-          setArticles((prev) => {
-            const exists = prev.some((a) => a.id === updatedArticle.id);
-            if (exists) return prev.map((a) => (a.id === updatedArticle.id ? updatedArticle : a));
-            return [updatedArticle, ...prev];
-          });
-        } else {
-          setArticles((prev) => prev.filter((a) => a.id !== updatedArticle.id));
-        }
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
   // Hero → latest headlines → timeline → primary categories → discovery → evergreen.
   // The plan puts every article in at most one primary section.
   const plan = useMemo(() => planHomepage(articles), [articles]);
