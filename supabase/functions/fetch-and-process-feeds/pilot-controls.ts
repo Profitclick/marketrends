@@ -168,7 +168,7 @@ export function parsePilotScope(raw: unknown): PilotScope | null {
       !Number.isInteger(r.max_published_per_24h) || (r.max_published_per_24h as number) < 1 ||
       (r.max_published_per_24h as number) > PILOT_LIMITS.maxPublishedPer24h ||
       (r.content_profile !== "standard" && r.content_profile !== "short_news")) return null;
-  const common = { active: r.active, maxPublishedPer24h: r.max_published_per_24h as number, contentProfile: r.content_profile };
+  const common = { active: r.active, maxPublishedPer24h: r.max_published_per_24h as number, contentProfile: r.content_profile as PilotScope["contentProfile"] };
   const hasFeeds = r.feeds !== undefined && r.feeds !== null;
   const mode = r.authorization_mode === undefined && !hasFeeds ? "legacy_single_feed" : r.authorization_mode;
 
@@ -230,4 +230,4 @@ export function scopeChanged(before: PilotScope, after: PilotScope | null): bool
 }
 
 /** Identifies the deployed copy of this function; returned by the version probe. */
-export const BUILD_ID = "feed-auth-2026-12-20";
+export const BUILD_ID = "run-diagnostics-2026-12-25";

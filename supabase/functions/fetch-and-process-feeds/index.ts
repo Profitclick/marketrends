@@ -13,6 +13,7 @@ import { attemptCostCeiling, BUILD_ID, candidateScopeBlocker, feedInPilotScope, 
 import { discover, sourceKey } from "./discovery.ts";
 import { evaluateEditorialGate, GATE_VERSION } from "./editorial-gate.ts";
 import { sourceForUrl } from "./source-registry.ts";
+import { type FeedOutcome, runDiagnostics } from "./run-diagnostics.ts";
 import { nextRegisteredCandidate, pilotEligible, readPrimaryEvidence, registryObservations } from "./candidate-evidence.ts";
 import { withSourceAttribution } from "./source-attribution.ts";
 
@@ -387,6 +388,13 @@ serve(async (req) => {
     // Collect all items from all feeds first, then score and sort
     const allItems: { item: RSSItem; feedName: string; feedId: string; preScore: number }[] = [];
     const feedChecks: { name: string; status: number | null; items: number; error?: string; feed_id?: string }[] = [];
+    // Journal only: one outcome per feed read, so a silent or failing feed is visible afterwards.
+    const feedOutcomes: FeedOutcome[] = [];
+    const diagnose = (candidates: Parameters<typeof runDiagnostics>[0]['candidates'], evidence?: Parameters<typeof runDiagnostics>[0]['evidence']) =>
+      runDiagnostics({
+        now: startTime, build: BUILD_ID, gate: GATE_VERSION, feeds: feedOutcomes, candidates, evidence,
+        items: allItems.map(entry => ({ feedId: entry.feedId, link: entry.item.link, pubDate: entry.item.pubDate })),
+      });
 
     for (const feed of (feeds as RSSFeed[])) {
       try {
@@ -394,6 +402,7 @@ serve(async (req) => {
           headers: { 'User-Agent': 'Marketrends.no/1.0 (feed-processor)' },
           signal: AbortSignal.timeout(10000),
         });
+        feedOutcomes.push({ feed_id: feed.id, name: feed.name, status: rssResponse.status });
 
         if (dryRun || fetchOnly || registryOnly) {
           const items = rssResponse.ok ? parseRSS(await rssResponse.text(), 5, registryOnly) : [];
@@ -439,6 +448,8 @@ serve(async (req) => {
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error(`Error processing ${feed.name}: ${msg}`);
+        const known = feedOutcomes.find(outcome => outcome.feed_id === feed.id);
+        if (known) known.error = msg; else feedOutcomes.push({ feed_id: feed.id, name: feed.name, status: null, error: msg });
         feedChecks.push({
           name: feed.name, status: null, items: 0, error: msg,
           ...(registryOnly ? { feed_id: feed.id } : {}),
@@ -461,7 +472,8 @@ serve(async (req) => {
 
     if (registryOnly) {
       // Discovery alone qualifies and ranks; evidence is measured on the primary source page.
-      const batch = await registryObservations(allItems, await runDiscovery(),
+      const registryCandidates = await runDiscovery();
+      const batch = await registryObservations(allItems, registryCandidates,
         link => readPrimaryEvidence(link, PILOT_LIMITS.maxEvidenceChars));
       const { data, error } = await supabase.rpc('record_editorial_candidate_batch', {
         _run_id: runId,
@@ -470,7 +482,7 @@ serve(async (req) => {
       if (error || !data || typeof data !== 'object' || data.run_id !== runId) {
         throw new Error('candidate_registry_write_unconfirmed');
       }
-      const report = { ...data, feeds: feedChecks, candidate_evidence: batch.evidence,
+      const report = { ...data, feeds: feedChecks, candidate_evidence: batch.evidence, diagnostics: diagnose(registryCandidates, batch.evidence),
         not_selected_by_discovery: batch.not_selected_by_discovery, selected_beyond_page_limit: batch.selected_beyond_page_limit };
       const failedFeeds = feedChecks.filter(feed => feed.status !== 200).length;
       await finishRun(pipelineDb, runId, failedFeeds > 0 ? 'partial' : 'success', {
@@ -480,11 +492,15 @@ serve(async (req) => {
     }
 
     if (dryRun || fetchOnly) {
+      // Rejection reasons are deterministic and cost no AI call; a failed lookup leaves them unknown
+      // and never fails the collection run.
+      const observed = await runDiscovery().catch(() => null);
       const report = {
         dry_run: dryRun, fetch_only: fetchOnly, feeds: feedChecks,
         total_items_collected: allItems.length,
         items_above_threshold: allItems.filter(i => i.preScore >= PRE_AI_THRESHOLD).length,
         ai_calls: 0, articles_created: 0, articles_auto_published: 0,
+        diagnostics: diagnose(observed),
       };
       if (runId) await finishRun(pipelineDb, runId, feedChecks.some(f => f.status !== 200) ? 'partial' : 'success', {
         processed: allItems.length, details: report,
@@ -519,6 +535,7 @@ serve(async (req) => {
     // measured on the source page), then take the strongest one that is registered as qualified.
     let pilotPages: Awaited<ReturnType<typeof registryObservations>>['pages'] | null = null;
     let registryReport: unknown = null;
+    let pilotEvidence: Parameters<typeof runDiagnostics>[0]['evidence'] = null;
     if (pilotRun) {
       const registryRunId = await startRun(pipelineDb, CANDIDATE_REGISTRY_JOB, 20);
       if (!registryRunId) pilotStop = 'registry_run_unavailable';
@@ -526,6 +543,7 @@ serve(async (req) => {
         const batch = await registryObservations(allItems, discovered, link => readPrimaryEvidence(link, PILOT_LIMITS.maxEvidenceChars));
         const { data: recorded, error: recordError } = await supabase.rpc('record_editorial_candidate_batch', { _run_id: registryRunId, _items: batch.observations });
         const stored = !recordError && recorded && typeof recorded === 'object' && recorded.run_id === registryRunId;
+        pilotEvidence = batch.evidence;
         await finishRun(pipelineDb, registryRunId, stored ? 'success' : 'failed', { processed: batch.observations.length, details: stored ? recorded : {} });
         if (!stored) pilotStop = 'candidate_registry_write_unconfirmed';
         else {
@@ -855,6 +873,7 @@ serve(async (req) => {
       pilot_run: pilotRun, candidate_registry: registryReport,
       auto_publish_enabled: autoPublish,
       published_last_24h_at_start: publishedLast24h,
+      diagnostics: diagnose(discovered, pilotEvidence),
       results,
     };
 
