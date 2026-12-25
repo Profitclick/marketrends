@@ -1078,6 +1078,40 @@ export type Database = {
           },
         ]
       }
+      editorial_pilot_feeds: {
+        Row: {
+          feed_id: string
+          pilot_id: string
+          source_prefixes: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          feed_id: string
+          pilot_id: string
+          source_prefixes: string[]
+        }
+        Update: {
+          feed_id?: string
+          pilot_id?: string
+          source_prefixes?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "editorial_pilot_feeds_feed_id_fkey"
+            columns: ["feed_id"]
+            isOneToOne: false
+            referencedRelation: "rss_feeds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "editorial_pilot_feeds_pilot_id_fkey"
+            columns: ["pilot_id"]
+            isOneToOne: false
+            referencedRelation: "editorial_pilot"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       enrichment_telemetry: {
         Row: {
           ai_calls: number

@@ -58,3 +58,30 @@ test('a scope that changes during a run is detected, including an added feed or 
   expect(scopeChanged(start, parsePilotScope(legacy))).toBe(true);
   expect(scopeChanged(start, null)).toBe(true);
 });
+
+import { readFileSync as readSource } from 'node:fs';
+import { pilotFeedItemLimit, DEFAULT_FEED_ITEMS } from '../supabase/functions/fetch-and-process-feeds/pilot-controls.ts';
+
+test('only SSB is read deeper on a pilot run; every other or unknown host keeps the default', () => {
+  expect(pilotFeedItemLimit('ssb.no')).toBe(20);
+  expect(pilotFeedItemLimit('norges-bank.no')).toBe(DEFAULT_FEED_ITEMS);
+  expect(pilotFeedItemLimit(null)).toBe(DEFAULT_FEED_ITEMS);
+  expect(pilotFeedItemLimit('constructor')).toBe(DEFAULT_FEED_ITEMS);
+  expect(20 + DEFAULT_FEED_ITEMS * 4).toBeLessThanOrEqual(40);
+});
+
+test('the run re-reads the pilot scope before both reservation paths and stops on any change', () => {
+  const index = readSource('supabase/functions/fetch-and-process-feeds/index.ts', 'utf8');
+  expect(index.match(/scopeStillAuthorised\(\)/g)?.length).toBe(2);
+  expect(index.match(/pilotStop = 'pilot_scope_changed'/g)?.length).toBe(2);
+  expect(index).toContain('current.active && !scopeChanged(pilotScope, current)');
+});
+
+test('the database accepts a feed only from the single feed or the explicit list, never both', () => {
+  const sql = readSource('docs/migrations/2026-12-25-editorial-pilot-feeds.sql', 'utf8');
+  expect(sql).toContain("RAISE EXCEPTION 'feed_authorization_ambiguous'");
+  expect(sql).toContain('WHERE pf.pilot_id = _pilot_id AND pf.feed_id = _feed_id');
+  expect(sql).toContain('ENABLE ROW LEVEL SECURITY');
+  expect(sql).not.toContain('CREATE POLICY');
+  expect(sql).not.toMatch(/interval '24 hours'\) >= [3-9]/); // rolling limits are not raised
+});

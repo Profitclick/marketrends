@@ -9,7 +9,7 @@ import { evaluatePublishEligibility } from "./publish-eligibility.ts";
 import { bindRegisteredCandidate, CANDIDATE_REGISTRY_JOB, parsePipelineRequest, registryRequest, requestedCandidateId } from "./candidate-registry.ts";
 import type { DbClient } from "../_shared/db.ts";
 import { parseRSS, type RSSItem } from "./rss-parse.ts";
-import { attemptCostCeiling, BUILD_ID, candidateScopeBlocker, feedInPilotScope, parsePilotScope, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, worstCaseCredits } from "./pilot-controls.ts";
+import { attemptCostCeiling, BUILD_ID, candidateScopeBlocker, feedInPilotScope, parsePilotScope, pilotFeedItemLimit, PILOT_LIMITS, PILOT_MODELS, pilotSwitches, scopeChanged, worstCaseCredits } from "./pilot-controls.ts";
 import { discover, sourceKey } from "./discovery.ts";
 import { evaluateEditorialGate, GATE_VERSION } from "./editorial-gate.ts";
 import { sourceForUrl } from "./source-registry.ts";
@@ -338,6 +338,15 @@ serve(async (req) => {
     }
   }
 
+  // Read again immediately before every reservation: a pilot that was stopped, expired or given
+  // other feeds while this run was reading must end the run, never widen it.
+  const scopeStillAuthorised = async (): Promise<boolean> => {
+    if (!pilotScope) return false;
+    const { data, error } = await supabase.rpc('editorial_pilot_scope', { _pilot_id: pilotId });
+    const current = error ? null : parsePilotScope(data);
+    return !!current && current.active && !scopeChanged(pilotScope, current);
+  };
+
   const runId = dryRun ? null : await startRun(
     pipelineDb, registryOnly ? CANDIDATE_REGISTRY_JOB : 'fetch-and-process-feeds', 20,
   );
@@ -435,7 +444,7 @@ serve(async (req) => {
         }
 
         const xmlText = await rssResponse.text();
-        const items = parseRSS(xmlText, 5);
+        const items = parseRSS(xmlText, pilotRun ? pilotFeedItemLimit(sourceForUrl(feed.url)?.host) : 5);
         console.log(`Parsed ${items.length} items from ${feed.name}`);
 
         for (const item of items) {
@@ -571,6 +580,7 @@ serve(async (req) => {
       const scopeBlocker = candidateScopeBlocker(bound.feedId, keyOf(bound.item.link), pilotScope);
       if (scopeBlocker) pilotStop = scopeBlocker;
       else if (!page || page.reason !== null) pilotStop = `no_source_evidence:${page?.reason ?? 'not_read'}`;
+      else if (!(await scopeStillAuthorised())) pilotStop = 'pilot_scope_changed';
       else {
         const { data: reservedId, error: reserveError } = await supabase.rpc('reserve_editorial_pilot_attempt', {
           _pilot_id: pilotId, _run_id: runId, _source_url: bound.item.link, _estimated_credits: estimatedCredits, _feed_id: bound.feedId,
@@ -631,6 +641,7 @@ serve(async (req) => {
 
       // Persistent reservation before the provider call: budget, limits, kill switch,
       // expiry, concurrency and replay protection are enforced in the database.
+      if (!preReserved && !(await scopeStillAuthorised())) { pilotStop = 'pilot_scope_changed'; break; }
       const { data: attemptId, error: reserveError } = preReserved ? { data: preReserved, error: null } : await supabase.rpc('reserve_editorial_pilot_attempt', {
         _pilot_id: pilotId, _run_id: runId, _source_url: item.link, _estimated_credits: estimatedCredits, _feed_id: feedId,
       });

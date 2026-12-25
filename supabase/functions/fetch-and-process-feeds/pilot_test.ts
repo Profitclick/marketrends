@@ -457,7 +457,7 @@ Deno.test("an expired or killed pilot is rejected whatever feed it names", () =>
   assert(attemptBlockers(ledger({ killedAt: "2026-12-09T20:00:00Z" }), 0.03, NOW).includes("pilot_killed"));
 });
 Deno.test("the deployed copy names its build and its gate revision", () => {
-  assertEquals([BUILD_ID, GATE_VERSION], ["run-diagnostics-2026-12-25", "gate-2026-12-19-named-party-attribution"]);
+  assertEquals([BUILD_ID, GATE_VERSION], ["multi-feed-2026-12-25", "gate-2026-12-19-named-party-attribution"]);
 });
 Deno.test("fetch-only ingestion asks for no generation and needs no pilot or feed authorisation", async () => {
   const { ingestionMode } = await import("./mode.ts");

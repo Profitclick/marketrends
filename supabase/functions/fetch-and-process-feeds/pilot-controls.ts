@@ -230,4 +230,15 @@ export function scopeChanged(before: PilotScope, after: PilotScope | null): bool
 }
 
 /** Identifies the deployed copy of this function; returned by the version probe. */
-export const BUILD_ID = "run-diagnostics-2026-12-25";
+export const BUILD_ID = "multi-feed-2026-12-25";
+
+/**
+ * Items read from one feed on a scheduled pilot run. SSB lists many releases a day, so five would
+ * hide most of them. More items never raise the attempt, publication or budget limits, and the
+ * freshness rule still applies to every item.
+ */
+export const PILOT_FEED_ITEM_LIMITS: Readonly<Record<string, number>> = { "ssb.no": 20 };
+export const DEFAULT_FEED_ITEMS = 5;
+export function pilotFeedItemLimit(host: string | null | undefined): number {
+  return typeof host === "string" && Object.hasOwn(PILOT_FEED_ITEM_LIMITS, host) ? PILOT_FEED_ITEM_LIMITS[host]! : DEFAULT_FEED_ITEMS;
+}

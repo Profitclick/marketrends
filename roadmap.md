@@ -96,3 +96,8 @@
 - [ ] Deploy `fetch-and-process-feeds` so the diagnostics and build ID become readable from the journal — waits on owner approval
 - [ ] Prepare the multi-feed migration and ledger checks (not written; `editorial_pilot_scope` must return `authorization_mode` and `feeds`)
 - [ ] Wire `scopeChanged` into the run, evaluate remaining feeds when one fails, 20-item SSB read, SSB materiality examples
+
+## Multi-source pilot launch (approved 25 Dec 2026)
+- [ ] Apply the multi-feed migration, test and deploy `fetch-and-process-feeds`
+- [ ] Publish the site
+- [ ] Successor pilot: Norges Bank + SSB, 7 days from 27 Dec 00:58:36 UTC, 0.55 credits, max 1 article and 2 attempts per 24 h; point job 9 at it

@@ -134,6 +134,13 @@
       "when": 1797728151990,
       "tag": "0018_editorial_pilot_exact_feed_authorization",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798213268006,
+      "tag": "0019_editorial_pilot_multi_feed",
+      "breakpoints": true
     }
   ]
 }
