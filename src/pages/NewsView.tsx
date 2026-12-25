@@ -140,6 +140,10 @@ const NewsView = ({ initialData }: { initialData?: NewsRouteData } = {}) => {
       <LatestNewsTicker articles={articles.slice(0, 10)} />
 
       <main id="main-content" className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8 py-6 md:py-10 flex-1">
+        <p className="mb-6 max-w-3xl text-base leading-relaxed text-foreground">
+          Marketrends er en uavhengig norsk publikasjon om finans, teknologi, kunstig intelligens og markeder.
+          {" "}Vi gir norske lesere nyheter, analyser og forklaringer på utviklingen i Norge og internasjonalt.
+        </p>
         <BreakingNewsBanner />
         <HeroSection articles={plan.hero} imageUrl={heroLead ? pageImages.primary.get(heroLead.id)?.src : undefined} fallbackImageUrl={heroLead ? pageImages.primary.get(heroLead.id)?.fallbackSrc : undefined} />
         <QuickHeadlines articles={plan.headlines} images={pageImages.primary} />
