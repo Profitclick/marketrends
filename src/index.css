@@ -211,6 +211,26 @@
 }
 
 @layer components {
+  /* The copy has its own near-opaque navy backing: contrast never depends
+     on the chosen photograph, an image loading, or a gradient utility. */
+  .homepage-lead {
+    display: grid;
+    align-items: end;
+    min-height: clamp(26rem, 40vw, 32rem);
+    padding-top: clamp(7rem, 15vw, 12rem);
+  }
+  .homepage-lead-scrim {
+    background: linear-gradient(180deg, hsl(var(--header-footer) / 0.05), hsl(var(--header-footer) / 0.4));
+  }
+  .homepage-lead-copy {
+    background: hsl(var(--header-footer) / 0.96);
+  }
+  .homepage-lead-title {
+    font-size: clamp(1.875rem, 1.25rem + 2.5vw, 2.875rem);
+    line-height: 1.08;
+    overflow-wrap: break-word;
+  }
+
   /* One typographic system for every article, guide and explainer body. */
   .article-content {
     --article-size: 1.0625rem;

@@ -30,12 +30,16 @@ export const HeroSection = ({ articles, imageUrl: pageImageUrl, fallbackImageUrl
   const imageUrl = pageImageUrl || cardImage(mainArticle, 0);
 
   return (
-    <section className="mb-14 md:mb-16" aria-label="Toppsaker">
-      <div className="grid lg:grid-cols-12 gap-7 lg:gap-10">
+    <section className="mb-10 md:mb-12" aria-label="Toppsaker">
+      <div className="mb-5 border-t-2 border-header-footer pt-3">
+        <p className="font-sans text-xs font-semibold uppercase tracking-[0.16em] text-header-footer">Toppsaker</p>
+      </div>
+      <div className="grid lg:grid-cols-12 gap-7 lg:gap-8 items-start">
         {/* Main hero */}
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 min-w-0">
           <Link to={`/${mainArticle.slug}`} className="group block">
-            <div className="relative overflow-hidden rounded-[4px] aspect-[16/10] lg:aspect-[16/9] bg-muted ring-1 ring-border/60 shadow-sm">
+            <div className="homepage-lead relative overflow-hidden rounded-[4px] bg-header-footer ring-1 ring-border/60 shadow-sm">
+              <div className="absolute inset-0">
               <ArticleImage
                 src={imageUrl}
                 fallbackSrc={fallbackImageUrl ?? getCategoryFallbackImage(mainArticle.category, 1)}
@@ -43,37 +47,40 @@ export const HeroSection = ({ articles, imageUrl: pageImageUrl, fallbackImageUrl
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
-              <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 md:p-8">
+              </div>
+              <div className="homepage-lead-scrim absolute inset-0" aria-hidden="true" />
+              <div className="homepage-lead-copy relative p-5 sm:p-7 md:p-8">
                 <span
-                  className="inline-block text-[11px] font-bold uppercase tracking-widest text-red-400 mb-2"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
+                  className="inline-block font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-header-footer-foreground mb-3"
                 >
                   {mainArticle.category}
                 </span>
-                <h1 className="text-white mb-3 group-hover:underline decoration-2 underline-offset-4 text-balance">
+                <h1 className="homepage-lead-title text-header-footer-foreground mb-3 group-hover:underline decoration-1 underline-offset-4">
                   {mainArticle.title}
                 </h1>
                 {mainArticle.meta_description && (
-                  <p className="text-sm md:text-base text-white/80 leading-relaxed line-clamp-2 max-w-2xl">
+                  <p className="text-sm md:text-base text-header-footer-foreground leading-relaxed max-w-2xl">
                     {mainArticle.meta_description}
                   </p>
                 )}
+                <time dateTime={mainArticle.created_at} className="mt-4 block font-sans text-xs text-header-footer-foreground">
+                  {formatOsloDate(mainArticle.created_at, "d. MMM yyyy")}
+                </time>
               </div>
             </div>
           </Link>
         </div>
 
         {/* Secondary: text-led, so the lead story stays the only image in the block */}
-        <div className="lg:col-span-4 flex flex-col divide-y divide-border lg:border-l lg:border-border lg:pl-6">
+        <div className="lg:col-span-4 min-w-0 flex flex-col divide-y divide-border lg:border-l lg:border-border lg:pl-6">
           {secondaryArticles.map((article) => (
             <Link key={article.id} to={`/${article.slug}`} className="group block py-5 first:pt-0 last:pb-0">
               <span className="text-[10px] font-bold font-sans uppercase tracking-widest text-destructive mb-1.5 block">
                 {article.category}
               </span>
-              <h2 className="text-lg md:text-xl font-bold leading-snug text-foreground line-clamp-3 group-hover:underline decoration-1 underline-offset-2">
+              <h2 className="text-xl md:text-2xl font-bold leading-tight text-foreground group-hover:underline decoration-1 underline-offset-4">
                 {article.title}
               </h2>
               {article.meta_description && (

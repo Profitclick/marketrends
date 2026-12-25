@@ -1,4 +1,9 @@
 # Organic Growth Launch V1
+## Homepage readability (25 Dec 2026)
+- [x] Give lead-story copy a reliable navy backing and preserve the owner's soft edges/shadow.
+- [x] Polish lead/secondary headline hierarchy and spacing without changing article selection or images.
+- [x] Verify desktop/mobile contrast (13.08:1 worst case), long headlines and missing images; 23 image tests passed. Scoped change ready for publishing.
+
 - [x] Gate A schema and Gate B isolated deployment/live checks verified; journal 17.
 - [x] Gate C: one registered SSB candidate, one attempt, one unpublished draft; pilot closed, switches off (10 Dec 2026).
 - [x] Gate D: deterministic source credit, stricter editorial prompt, monetary context/role checks, corrected existing draft prepared without production writes.
