@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { prepareDiscoveryBatch, routeOpportunity, publicationEligibility, classifyArea, norwegianRelevance, HANDOFF_EVIDENCE, type Signal } from '../supabase/functions/_shared/content-intelligence';
-import { runDiscovery, discoveryId, mergeObservations, MAX_OBSERVATIONS, DISCOVERY_SOURCE, type RegistryRow, type StoredRow } from '../supabase/functions/compute-opportunities/discover';
+import { runDiscovery, discoveryId, mergeObservations, MAX_OBSERVATIONS, DISCOVERY_SOURCE, type ObservationPatch, type RegistryRow, type StoredRow } from '../supabase/functions/compute-opportunities/discover';
 import { isOperational, isResearch } from '../src/lib/opportunitySources';
 
 const now = '2026-12-25T13:00:00Z';
@@ -33,7 +33,13 @@ function fakeDb(articles: string[] = []) {
   return { table, get writes() { return writes; },
     loadRows: async (ids: string[]) => ids.flatMap(id => table.get(id) ?? []),
     loadArticleUrls: async (urls: string[]) => articles.filter(a => urls.includes(a)),
-    upsert: async (rows: RegistryRow[]) => { writes++; for (const r of rows) table.set(r.id, { id: r.id, source: r.source, status: r.status, notes: r.notes, created_at: r.created_at, metadata: r.metadata }); } };
+    insertNew: async (rows: RegistryRow[]) => { writes++; const out: string[] = [];
+      for (const r of rows) { if (table.has(r.id)) continue; out.push(r.id);
+        table.set(r.id, { ...r, updated_at: r.updated_at } as StoredRow & Record<string, unknown>); }
+      return out; },
+    recordObservation: async (p: ObservationPatch) => { const row = table.get(p.id);
+      if (!row || row.updated_at !== p.expectedUpdatedAt) return false;
+      writes++; table.set(p.id, { ...row, metadata: p.metadata, updated_at: `${p.expectedUpdatedAt}+${writes}` }); return true; } };
 }
 
 test('the whole cohort is filtered before the three are selected, with a reason for every rejection', () => {
@@ -95,12 +101,39 @@ test('registration is idempotent: a repeat run only adds observations', async ()
   expect(c.created).toBe(0);
   expect((db.table.get(rows[0]!.id)?.metadata?.['content_intelligence'] as { observations: unknown[] }).observations).toHaveLength(2);
 });
-test('a row an admin has edited keeps its status and notes', async () => {
+test('a repeat sighting keeps every editorial field and all other metadata', async () => {
   const db = fakeDb();
   await runDiscovery({ enabled: true, dryRun: false, now, fetcher: fakeHn([4]).fetcher, ...db });
-  const row = [...db.table.values()][0]!; db.table.set(row.id, { ...row, status: 'dismissed', notes: 'not for us' });
-  await runDiscovery({ enabled: true, dryRun: false, now: '2026-12-26T07:25:00Z', fetcher: fakeHn([4]).fetcher, ...db });
-  expect(db.table.get(row.id)).toMatchObject({ status: 'dismissed', notes: 'not for us' });
+  const row = [...db.table.values()][0]! as StoredRow & Record<string, unknown>;
+  const edited = { ...row, status: 'dismissed', notes: 'not for us', category: 'AI', keyword: 'resonneringsmodell', topic_id: 't1', entity_id: 'e1',
+    opportunity_score: 71, search_volume: 900, cpc_value: 12, recommended_content_type: 'guide', metadata: { ...row.metadata, evidence: { reviewer: 'admin' } } };
+  db.table.set(row.id, edited);
+  const r = await runDiscovery({ enabled: true, dryRun: false, now: '2026-12-26T07:25:00Z', fetcher: fakeHn([4]).fetcher, ...db });
+  expect(r).toMatchObject({ created: 0, updated: 1 });
+  const after = db.table.get(row.id)! as StoredRow & Record<string, unknown>;
+  expect(after).toMatchObject({ status: 'dismissed', notes: 'not for us', category: 'AI', keyword: 'resonneringsmodell', topic_id: 't1', entity_id: 'e1',
+    opportunity_score: 71, search_volume: 900, cpc_value: 12, recommended_content_type: 'guide' });
+  expect(after.metadata?.['evidence']).toEqual({ reviewer: 'admin' });
+  expect((after.metadata?.['content_intelligence'] as { observations: unknown[] }).observations).toHaveLength(2);
+});
+test('a row changed after it was read is skipped, not overwritten and not retried', async () => {
+  const db = fakeDb();
+  await runDiscovery({ enabled: true, dryRun: false, now, fetcher: fakeHn([4]).fetcher, ...db });
+  const row = [...db.table.values()][0]!;
+  let calls = 0;
+  const racing = { ...db, recordObservation: async (p: ObservationPatch) => { calls++;
+    db.table.set(row.id, { ...db.table.get(row.id)!, notes: 'edited during the run', updated_at: 'newer' }); return db.recordObservation(p); } };
+  const r = await runDiscovery({ enabled: true, dryRun: false, now: '2026-12-26T07:25:00Z', fetcher: fakeHn([4]).fetcher, ...racing });
+  expect(r).toMatchObject({ updated: 0, writes: 0 }); expect(calls).toBe(1);
+  expect(r.rejected).toContainEqual({ sourceId: '4', reason: 'changed_since_read' });
+  expect(db.table.get(row.id)?.notes).toBe('edited during the run');
+  expect((db.table.get(row.id)?.metadata?.['content_intelligence'] as { observations: unknown[] }).observations).toHaveLength(1);
+});
+test('the runner writes metadata only on a repeat sighting and never upserts over an existing row', () => {
+  const src = fs.readFileSync(path.join(import.meta.dir, '..', 'supabase/functions/compute-opportunities/index.ts'), 'utf8');
+  expect(src).toContain('.update({ metadata: patch.metadata })');
+  expect(src).toContain('.eq("updated_at", patch.expectedUpdatedAt)');
+  expect(src).toContain('ignoreDuplicates: true');
 });
 test('a failed source response stops the run without a retry or a write', async () => {
   const hn = fakeHn([4], 503), db = fakeDb();

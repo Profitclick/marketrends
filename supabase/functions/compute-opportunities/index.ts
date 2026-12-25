@@ -10,7 +10,7 @@ import {
   type Candidate, type ExistingRow,
 } from "./scoring.ts";
 import { startRun, finishRun, lockedResponse } from "../_shared/run-lock.ts";
-import { DISCOVERY_JOB, DISCOVERY_SOURCE, runDiscovery, type RegistryRow, type StoredRow } from "./discover.ts";
+import { DISCOVERY_JOB, DISCOVERY_SOURCE, runDiscovery, type ObservationPatch, type RegistryRow, type StoredRow } from "./discover.ts";
 
 /** Server switch for research-only discovery: off unless explicitly "true" and inside its evaluation window. */
 function discoveryEnabled(now: number): boolean {
@@ -45,13 +45,19 @@ Deno.serve(async (req) => {
         const result = await runDiscovery({
           enabled, dryRun: dry, now: now.toISOString(),
           loadRows: async (ids) => ids.length ? must(await supabase.from("opportunities")
-            .select("id,source,status,notes,created_at,metadata").in("id", ids), "read discovery rows") as StoredRow[] : [],
+            .select("id,source,status,notes,created_at,updated_at,metadata").in("id", ids), "read discovery rows") as StoredRow[] : [],
           loadArticleUrls: async (urls) => urls.length ? (must(await supabase.from("articles")
             .select("source_url").in("source_url", urls), "read article sources") as { source_url: string }[]).map((a) => a.source_url) : [],
-          upsert: async (rows: RegistryRow[]) => {
+          insertNew: async (rows: RegistryRow[]) => {
             if (rows.some((r) => r.source !== DISCOVERY_SOURCE)) throw new Error("Discovery stopped: unexpected source");
-            mustOk(await supabase.from("opportunities").upsert(rows, { onConflict: "id" }), "upsert discovery rows");
+            // ignoreDuplicates: an existing row is never overwritten by a registration.
+            return (must(await supabase.from("opportunities").upsert(rows, { onConflict: "id", ignoreDuplicates: true })
+              .select("id"), "insert discovery rows") as { id: string }[]).map((r) => r.id);
           },
+          recordObservation: async (patch: ObservationPatch) =>
+            (must(await supabase.from("opportunities").update({ metadata: patch.metadata })
+              .eq("id", patch.id).eq("source", DISCOVERY_SOURCE).eq("updated_at", patch.expectedUpdatedAt)
+              .select("id"), "record discovery observation") as { id: string }[]).length === 1,
         });
         await finishRun(db, runId, "success", { processed: result.requests, updated: result.updated,
           duplicates_blocked: result.rejected.length, details: { created: result.created, rejected: result.rejected } });

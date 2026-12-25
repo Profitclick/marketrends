@@ -18,8 +18,10 @@ export type Observation = {
 };
 export type StoredRow = {
   id: string; source: string | null; status: string; notes: string | null;
-  created_at: string; metadata: Record<string, unknown> | null;
+  created_at: string; updated_at: string; metadata: Record<string, unknown> | null;
 };
+/** A repeat sighting: only the observation metadata, guarded by the row version that was read. */
+export type ObservationPatch = { id: string; expectedUpdatedAt: string; metadata: Record<string, unknown> };
 export type RegistryRow = {
   id: string; source: string; status: string; category: string | null; notes: string | null;
   keyword: null; topic_id: null; entity_id: null; opportunity_score: null; search_volume: null;
@@ -58,7 +60,10 @@ export type DiscoverDeps = {
   fetcher?: typeof fetch;
   loadRows(ids: string[]): Promise<StoredRow[]>;
   loadArticleUrls(urls: string[]): Promise<string[]>;
-  upsert(rows: RegistryRow[]): Promise<void>;
+  /** Inserts new rows only; an id that already exists must be left untouched. Returns the ids inserted. */
+  insertNew(rows: RegistryRow[]): Promise<string[]>;
+  /** Writes metadata only, and only if the row is still at expectedUpdatedAt. False means it changed meanwhile. */
+  recordObservation(patch: ObservationPatch): Promise<boolean>;
 };
 
 export async function runDiscovery(deps: DiscoverDeps) {
@@ -106,23 +111,20 @@ export async function runDiscovery(deps: DiscoverDeps) {
   if (created.length > MAX_NEW_PER_RUN) throw new Error("Discovery stopped: more than three new rows");
 
   // A repeat sighting adds an observation to its existing row; it never creates a second one.
-  const updated: RegistryRow[] = [];
+  // It carries the observation metadata only, so editorial fields are never rewritten.
+  const updated: ObservationPatch[] = [];
   const conflicts: { sourceId: string; reason: string }[] = [];
-  const touched = new Set<string>();
+  const touched = new Map<string, string>(); // registry id -> sourceId
   for (const o of result.observations) {
     const id = ids.get(o.sourceId);
     const prev = id ? stored.get(id) : undefined;
     if (!id || !prev || touched.has(id)) continue;
     if (prev.source !== DISCOVERY_SOURCE) { conflicts.push({ sourceId: o.sourceId, reason: "id_conflict" }); continue; }
-    touched.add(id);
+    touched.set(id, o.sourceId);
     const meta = record(prev.metadata), ci = record(meta["content_intelligence"]);
-    updated.push({
-      id, source: DISCOVERY_SOURCE, status: prev.status, category: null, notes: prev.notes,
-      keyword: null, topic_id: null, entity_id: null, opportunity_score: null, search_volume: null,
-      cpc_value: null, recommended_content_type: null, created_at: prev.created_at, updated_at: deps.now,
+    updated.push({ id, expectedUpdatedAt: prev.updated_at,
       metadata: { ...meta, content_intelligence: { ...ci, last_observed_at: deps.now,
-        observations: mergeObservations(ci["observations"], observation(o)) } },
-    });
+        observations: mergeObservations(ci["observations"], observation(o)) } } });
   }
 
   const summary = {
@@ -132,7 +134,14 @@ export async function runDiscovery(deps: DiscoverDeps) {
     planned_ids: created.map((r) => r.id),
   };
   if (deps.dryRun) return { ...summary, writes: 0 };
-  const rows = [...created, ...updated];
-  if (rows.length) await deps.upsert(rows);
-  return { ...summary, writes: rows.length };
+  const inserted = created.length ? await deps.insertNew(created) : [];
+  // A row that changed since it was read is skipped, never overwritten and never retried.
+  let recorded = 0;
+  const skipped: { sourceId: string; reason: string }[] = [];
+  for (const patch of updated) {
+    if (await deps.recordObservation(patch)) recorded++;
+    else skipped.push({ sourceId: touched.get(patch.id) ?? "", reason: "changed_since_read" });
+  }
+  return { ...summary, created: inserted.length, updated: recorded,
+    rejected: [...summary.rejected, ...skipped], writes: inserted.length + recorded };
 }

@@ -132,33 +132,64 @@ export function attemptBlockers(state: LedgerState, estimatedCredits: number | n
   return reasons;
 }
 
+/** How a pilot names the feeds it may generate from. Anything else authorises nothing. */
+export type PilotAuthorizationMode = "legacy_single_feed" | "multi_feed";
+/** Ceiling on explicitly listed feeds in one pilot. More feeds never raise the attempt, publication or budget limits. */
+export const MAX_AUTHORIZED_FEEDS = 5;
+
 /** A pilot's persistent record as editorial_pilot_scope returns it. */
 export type PilotScope = {
   active: boolean;
-  allowedFeedId: string;               // the one rss_feeds row the pilot may generate from
-  sourcePrefixes: string[];            // lower-case "host/path-prefix" a source page must start with
+  mode: PilotAuthorizationMode;
+  allowedFeedId: string | null;        // legacy mode only: the one rss_feeds row the pilot may generate from
+  /** Every authorised feed id with the "host/path-prefix" list its own source pages must start with. */
+  feeds: Readonly<Record<string, readonly string[]>>;
+  sourcePrefixes: string[];            // union of all feeds' prefixes; never enough on its own
   maxPublishedPer24h: number;
   contentProfile: "standard" | "short_news";
 };
 
 const PREFIX = /^[a-z0-9-]+(\.[a-z0-9-]+)+\//;
 const FEED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const prefixList = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.length > 0 && v.every((p) => typeof p === "string" && PREFIX.test(p)) ? (v as string[]) : null;
 
-/** Null for anything that is not a complete, well-formed record: an unreadable scope allows nothing. */
+/**
+ * Null for anything that is not a complete, well-formed record: an unreadable scope allows nothing.
+ * - legacy_single_feed: exactly allowed_feed_id with source_prefixes; a feed list beside it is ambiguous.
+ *   A record with neither authorization_mode nor feeds is the pre-migration shape and is read as legacy.
+ * - multi_feed: only the feeds explicitly listed in `feeds`, each with its own prefixes. allowed_feed_id
+ *   never adds a feed, and an empty, oversized, duplicated or malformed list authorises nothing.
+ */
 export function parsePilotScope(raw: unknown): PilotScope | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  const prefixes = r.source_prefixes;
-  if (typeof r.allowed_feed_id !== "string" || !FEED_ID.test(r.allowed_feed_id)) return null; // no feed, no pilot
-  if (typeof r.active !== "boolean" || !Array.isArray(prefixes) || prefixes.length === 0 ||
-      !prefixes.every((p) => typeof p === "string" && PREFIX.test(p)) ||
+  if (typeof r.active !== "boolean" ||
       !Number.isInteger(r.max_published_per_24h) || (r.max_published_per_24h as number) < 1 ||
       (r.max_published_per_24h as number) > PILOT_LIMITS.maxPublishedPer24h ||
       (r.content_profile !== "standard" && r.content_profile !== "short_news")) return null;
-  return {
-    active: r.active, allowedFeedId: r.allowed_feed_id, sourcePrefixes: prefixes as string[],
-    maxPublishedPer24h: r.max_published_per_24h as number, contentProfile: r.content_profile,
-  };
+  const common = { active: r.active, maxPublishedPer24h: r.max_published_per_24h as number, contentProfile: r.content_profile };
+  const hasFeeds = r.feeds !== undefined && r.feeds !== null;
+  const mode = r.authorization_mode === undefined && !hasFeeds ? "legacy_single_feed" : r.authorization_mode;
+
+  if (mode === "legacy_single_feed") {
+    const prefixes = prefixList(r.source_prefixes);
+    if (hasFeeds) return null; // two sources of authorisation: ambiguous
+    if (typeof r.allowed_feed_id !== "string" || !FEED_ID.test(r.allowed_feed_id) || !prefixes) return null; // no feed, no pilot
+    return { ...common, mode, allowedFeedId: r.allowed_feed_id, feeds: { [r.allowed_feed_id]: prefixes }, sourcePrefixes: prefixes };
+  }
+  if (mode === "multi_feed") {
+    if (!Array.isArray(r.feeds) || r.feeds.length === 0 || r.feeds.length > MAX_AUTHORIZED_FEEDS) return null;
+    const feeds: Record<string, readonly string[]> = {};
+    for (const entry of r.feeds) {
+      const e = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
+      const prefixes = e ? prefixList(e.source_prefixes) : null;
+      if (!e || typeof e.feed_id !== "string" || !FEED_ID.test(e.feed_id) || !prefixes || e.feed_id in feeds) return null;
+      feeds[e.feed_id] = prefixes;
+    }
+    return { ...common, mode, allowedFeedId: null, feeds, sourcePrefixes: [...new Set(Object.values(feeds).flat())] };
+  }
+  return null; // unknown or missing mode beside a feed list
 }
 
 /** True when a source key ("host/path", as discovery and the ledger build it) is inside the pilot's allowlist. */
@@ -168,21 +199,34 @@ export function inPilotScope(sourceKey: string | null, scope: PilotScope): boole
   return scope.sourcePrefixes.some((prefix) => key.startsWith(prefix));
 }
 
+const feedPrefixes = (feedId: string | null | undefined, scope: PilotScope): readonly string[] | null =>
+  typeof feedId === "string" && Object.hasOwn(scope.feeds, feedId) ? scope.feeds[feedId] ?? null : null;
+
 /**
- * True only for the pilot's one authorised feed row. The host must match as well, but a host
- * match alone never authorises a feed: a second feed on the same domain stays outside.
+ * True only for an explicitly authorised feed row whose host is one of that feed's own prefixes.
+ * A host match alone never authorises a feed: a second feed on the same domain stays outside.
  */
 export function feedInPilotScope(feedId: string | null | undefined, feedHost: string | null, scope: PilotScope): boolean {
-  return typeof feedId === "string" && feedId === scope.allowedFeedId &&
-    !!feedHost && scope.sourcePrefixes.some((prefix) => prefix.split("/")[0] === feedHost);
+  const prefixes = feedPrefixes(feedId, scope);
+  return !!prefixes && !!feedHost && prefixes.some((prefix) => prefix.split("/")[0] === feedHost);
 }
 
 /** Why a candidate may not be reserved for this pilot, or null. Mirrors reserve_editorial_pilot_attempt. */
 export function candidateScopeBlocker(feedId: string | null | undefined, sourceKey: string | null, scope: PilotScope | null): string | null {
   if (!scope) return "feed_authorization_missing";
   if (typeof feedId !== "string" || !feedId) return "feed_identity_missing";
-  if (feedId !== scope.allowedFeedId) return "feed_not_allowed";
-  return inPilotScope(sourceKey, scope) ? null : "source_not_allowed";
+  const prefixes = feedPrefixes(feedId, scope);
+  if (!prefixes) return "feed_not_allowed";
+  // The source page must sit under the prefixes of the feed it was observed in, not any feed's.
+  const key = sourceKey?.toLowerCase();
+  return key && prefixes.some((prefix) => key.startsWith(prefix)) ? null : "source_not_allowed";
+}
+
+/** True when a stored scope differs from the one a run started with: the run must stop, never widen. */
+export function scopeChanged(before: PilotScope, after: PilotScope | null): boolean {
+  const norm = (s: PilotScope) => JSON.stringify([s.active, s.mode, s.maxPublishedPer24h, s.contentProfile,
+    Object.keys(s.feeds).sort().map((id) => [id, [...(s.feeds[id] ?? [])].sort()])]);
+  return !after || norm(before) !== norm(after);
 }
 
 /** Identifies the deployed copy of this function; returned by the version probe. */

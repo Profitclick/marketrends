@@ -89,3 +89,9 @@
 - [ ] Deploy the `discover` action — waits on owner approval.
 - [ ] Add the one scheduled job (07:25 and 19:25 UTC) and set the switches for seven days — waits on owner approval and confirmed Hacker News storage conditions.
 - [ ] Show discovery rows in the admin opportunity view — not requested yet.
+
+## Multi-source pilot foundation (open; stopped at the credit ceiling on 25 Dec 2026)
+- [ ] Run the Deno pilot tests (`pilot_test.ts`) against the new scope shape; the local run could not load its modules
+- [ ] Run diagnostics in `pipeline_runs.details` (per-feed freshness, rejection reasons, evidence outcomes, build ID, gate version)
+- [ ] Prepare the multi-feed migration and ledger checks (not written; `editorial_pilot_scope` must return `authorization_mode` and `feeds`)
+- [ ] Wire `scopeChanged` into the run, evaluate remaining feeds when one fails, 20-item SSB read, SSB materiality examples

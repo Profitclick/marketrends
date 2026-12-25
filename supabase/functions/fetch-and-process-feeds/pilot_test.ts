@@ -400,7 +400,7 @@ Deno.test("a pilot scope that is missing, malformed or over the cap allows nothi
     { ...nbScope, content_profile: "long" }, { ...nbScope, active: "true" }]) {
     assertEquals(parsePilotScope(raw), null);
   }
-  assertEquals(parsePilotScope(nbScope), { active: true, allowedFeedId: NB_FEED, sourcePrefixes: nbScope.source_prefixes, maxPublishedPer24h: 1, contentProfile: "short_news" });
+  assertEquals(parsePilotScope(nbScope), { active: true, mode: "legacy_single_feed", allowedFeedId: NB_FEED, feeds: { [NB_FEED]: nbScope.source_prefixes }, sourcePrefixes: nbScope.source_prefixes, maxPublishedPer24h: 1, contentProfile: "short_news" });
 });
 Deno.test("a Norges Bank pilot reads only Norges Bank press releases: SSB and other paths stay outside", () => {
   const scope = parsePilotScope(nbScope)!;
