@@ -81,3 +81,11 @@
 - [x] Isolated tests pass (16); preview build OK before final timestamp distinction; final check below.
 - [ ] Reverify initial three candidates and prepare editorial briefs; deferred at 1.70 credits observed workspace decrease, before the 2.0 ceiling. No qualified briefs claimed.
 - [ ] Persistent collection/deployment and editorial production require separate owner approval.
+
+## Content Intelligence 03 — registry integration, prepared and not activated
+- [x] Full-cohort filtering before selection, with rejection reasons; topic and explicit-mention Norwegian relevance rules.
+- [x] Idempotent research-only registration into the existing opportunity list (deterministic id, capped observations), routing and mix guard; isolated tests pass.
+- [x] `discover` action in `compute-opportunities`, dry run by default, off unless both server switches are set. Not deployed.
+- [ ] Deploy the `discover` action — waits on owner approval.
+- [ ] Add the one scheduled job (07:25 and 19:25 UTC) and set the switches for seven days — waits on owner approval and confirmed Hacker News storage conditions.
+- [ ] Show discovery rows in the admin opportunity view — not requested yet.

@@ -5,6 +5,8 @@
 export const OPERATIONAL_SOURCES = ["topics", "entities"] as const;
 export const RESEARCH_SOURCE = "keyword_import";
 export const RESEARCH_STATUS = "research";
+/** International discovery signals: research only, never operative and never dispatched. */
+export const DISCOVERY_SOURCE = "content_discovery";
 
 type SourceRow = { source: string | null; status?: string | null };
 
@@ -12,7 +14,7 @@ export const isOperational = (row: SourceRow): boolean =>
   (OPERATIONAL_SOURCES as readonly string[]).includes(row.source ?? "");
 
 export const isResearch = (row: SourceRow): boolean =>
-  row.source === RESEARCH_SOURCE && row.status === RESEARCH_STATUS;
+  (row.source === RESEARCH_SOURCE || row.source === DISCOVERY_SOURCE) && row.status === RESEARCH_STATUS;
 
 export interface ResearchRow extends SourceRow {
   id: string;

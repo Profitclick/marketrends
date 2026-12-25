@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
-import { STRATEGIC_WEIGHTS, rankOpportunity, publicationEligibility, prepareDiscoveryBatch, normalizePopularity, signalFreshness, collectHackerNews, discoverHackerNews, REQUIRED_GATES, type Signal, type Gates } from '../src/lib/contentIntelligence';
+import { STRATEGIC_WEIGHTS, rankOpportunity, publicationEligibility, prepareDiscoveryBatch, normalizePopularity, signalFreshness, collectHackerNews, discoverHackerNews, REQUIRED_GATES, type Signal, type Gates } from '../supabase/functions/_shared/content-intelligence';
 const now = '2026-12-25T13:00:00Z';
-const signal = (id = '1', value: number | null = 50): Signal => ({source:'hacker_news',sourceId:id,value,observedAt:now,eventAt:now,evidenceUrl:`https://news.ycombinator.com/item?id=${id}`,targetUrl:`https://example.org/${id}`,market:'GLOBAL',window:'cumulative',limitations:'Not Norwegian demand'});
+const signal = (id = '1', value: number | null = 50): Signal => ({source:'hacker_news',sourceId:id,value,observedAt:now,eventAt:now,evidenceUrl:`https://news.ycombinator.com/item?id=${id}`,targetUrl:`https://example.org/${id}`,market:'GLOBAL',window:'cumulative',limitations:'Not Norwegian demand',title:`AI model release ${id} alpha${id} beta${id} gamma${id}`});
 const gates: Gates = {evidence:true, rights:true, identity:true, readerValue:true, duplicates:true, authorization:true, editorialSafety:true, budget:true};
 test('exact owner weights and full scoring', () => {
  expect(Object.values(STRATEGIC_WEIGHTS)).toEqual([20,20,15,15,10,10,10]);
@@ -32,7 +32,7 @@ test('old and absent event timestamps are not fresh', () => {
 test('bounded duplicate-free research payload; no inferred demand or writes', () => {
  const s = signal();
  const result = prepareDiscoveryBatch([s,{...s,targetUrl:s.targetUrl+'?utm_source=hn'},signal('2'),signal('3')],[],now);
- expect(result.rows).toHaveLength(2); expect(result.rejected[0]?.reason).toBe('duplicate'); expect(result.truncated).toBe(1);
+ expect(result.rows).toHaveLength(3); expect(result.rejected[0]?.reason).toBe('duplicate'); expect(result.truncated).toBe(0);
  expect(result.rows[0]?.status).toBe('research'); expect(result.rows[0]?.opportunity_score).toBeNull();
  expect(result.aiCalls).toBe(0); expect(result.writes).toBe(0);
  expect(prepareDiscoveryBatch([s],[s.targetUrl],now).rows).toHaveLength(0);
@@ -75,7 +75,7 @@ test('normalization requires ten comparable official-prefix observations', () =>
 });
 test('autonomous discovery bounds official reads, retains provenance and deduplicates',async()=>{
  const urls:string[]=[];
- const fake=(async(input:string|URL|Request)=>{ const url=String(input);urls.push(url);if(url.endsWith('topstories.json'))return Response.json([1,2,3,4]);const id=Number(url.match(/item\/(\d+)/)?.[1]);return Response.json({id,type:'story',score:12,descendants:4,time:Date.parse(now)/1000,url:'https://example.org/'+id});}) as typeof fetch;
+ const fake=(async(input:string|URL|Request)=>{ const url=String(input);urls.push(url);if(url.endsWith('topstories.json'))return Response.json([1,2,3,4]);const id=Number(url.match(/item\/(\d+)/)?.[1]);return Response.json({id,type:'story',score:12,descendants:4,time:Date.parse(now)/1000,title:'OpenAI ships model '+id,url:'https://example.org/'+id});}) as typeof fetch;
  const result=await discoverHackerNews({maxItemReads:2,observedAt:now,existingUrls:['https://example.org/1']},fake);
  expect(urls).toHaveLength(3);expect(result.observations[0]?.sourceRank).toBe(1);expect(result.observations[0]?.comments).toBe(4);
  expect(result.preparation.rows).toHaveLength(1);expect(result.preparation.rows[0]?.metadata.content_intelligence.popularity).toBeNull();expect(result.writes).toBe(0);expect(result.aiCalls).toBe(0);

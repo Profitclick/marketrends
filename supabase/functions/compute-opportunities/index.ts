@@ -9,6 +9,14 @@ import {
   mergeWithExisting, scoreCandidate, slugCovers, visibilityByContentId,
   type Candidate, type ExistingRow,
 } from "./scoring.ts";
+import { startRun, finishRun, lockedResponse } from "../_shared/run-lock.ts";
+import { DISCOVERY_JOB, DISCOVERY_SOURCE, runDiscovery, type RegistryRow, type StoredRow } from "./discover.ts";
+
+/** Server switch for research-only discovery: off unless explicitly "true" and inside its evaluation window. */
+function discoveryEnabled(now: number): boolean {
+  const until = Date.parse(Deno.env.get("CONTENT_DISCOVERY_UNTIL") ?? "");
+  return Deno.env.get("CONTENT_DISCOVERY_ENABLED") === "true" && Number.isFinite(until) && now < until;
+}
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -24,6 +32,35 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
+    if (body?.action === "discover") {
+      // Research-only discovery: dry run unless the body says { "dry_run": false }.
+      const dry = body?.dry_run !== false;
+      const now = new Date();
+      const enabled = discoveryEnabled(now.getTime());
+      // deno-lint-ignore no-explicit-any
+      const db = supabase as any;
+      const runId = !dry && enabled ? await startRun(db, DISCOVERY_JOB) : null;
+      if (!dry && enabled && !runId) return lockedResponse(DISCOVERY_JOB, corsHeaders);
+      try {
+        const result = await runDiscovery({
+          enabled, dryRun: dry, now: now.toISOString(),
+          loadRows: async (ids) => ids.length ? must(await supabase.from("opportunities")
+            .select("id,source,status,notes,created_at,metadata").in("id", ids), "read discovery rows") as StoredRow[] : [],
+          loadArticleUrls: async (urls) => urls.length ? (must(await supabase.from("articles")
+            .select("source_url").in("source_url", urls), "read article sources") as { source_url: string }[]).map((a) => a.source_url) : [],
+          upsert: async (rows: RegistryRow[]) => {
+            if (rows.some((r) => r.source !== DISCOVERY_SOURCE)) throw new Error("Discovery stopped: unexpected source");
+            mustOk(await supabase.from("opportunities").upsert(rows, { onConflict: "id" }), "upsert discovery rows");
+          },
+        });
+        await finishRun(db, runId, "success", { processed: result.requests, updated: result.updated,
+          duplicates_blocked: result.rejected.length, details: { created: result.created, rejected: result.rejected } });
+        return json(result);
+      } catch (e) {
+        await finishRun(db, runId, "failed", {}, e instanceof Error ? e.message : String(e));
+        throw e;
+      }
+    }
     const dryRun = body?.dry_run === true;
 
     // Every read must succeed before anything is written.
