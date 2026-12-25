@@ -1,10 +1,9 @@
-import { generateBreadcrumbSchema } from "@/utils/seo";
+import { BRAND_SHARE_IMAGE, generateBreadcrumbSchema } from "@/utils/seo";
+import { approvedArticleImage } from "@/utils/articleImages";
 import type { RouteSeoMetadata } from "@/lib/routeMetadata";
 
 const SITE_NAME = "Marketrends.no";
 const SITE_URL = "https://marketrends.no";
-const DEFAULT_OG_IMAGE =
-  "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/697c7e75-8636-4eeb-a190-4d486aaace10";
 
 /** Strips any trailing "| Marketrends" or "| Marketrends.no" and appends the brand exactly once. */
 export function withBrandSuffix(title: string): string {
@@ -27,7 +26,7 @@ export function toTanStackHead(
 ) {
   const fullTitle = withBrandSuffix(seo.title);
   const description = seo.description.substring(0, 160);
-  const image = seo.ogImage || DEFAULT_OG_IMAGE;
+  const image = approvedArticleImage(seo.ogImage) ?? BRAND_SHARE_IMAGE;
   const schemas = [
     ...(seo.breadcrumbs?.length ? [generateBreadcrumbSchema(seo.breadcrumbs)] : []),
     ...(seo.articleSchema ? [seo.articleSchema] : []),

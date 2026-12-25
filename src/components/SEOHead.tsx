@@ -1,5 +1,6 @@
 import { Helmet } from "react-helmet";
-import { generateBreadcrumbSchema } from "@/utils/seo";
+import { BRAND_SHARE_IMAGE, generateBreadcrumbSchema } from "@/utils/seo";
+import { approvedArticleImage } from "@/utils/articleImages";
 
 interface SEOHeadProps {
   title: string;
@@ -26,7 +27,7 @@ export const SEOHead = ({
   title,
   description,
   canonicalUrl,
-  ogImage = "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/697c7e75-8636-4eeb-a190-4d486aaace10",
+  ogImage = BRAND_SHARE_IMAGE,
   ogType = "website",
   publishedTime,
   modifiedTime,
@@ -40,6 +41,7 @@ export const SEOHead = ({
 }: SEOHeadProps) => {
   const fullTitle = title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
   const truncatedDescription = description.substring(0, 160);
+  const shareImage = approvedArticleImage(ogImage) ?? BRAND_SHARE_IMAGE;
 
   return (
     <Helmet>
@@ -79,7 +81,7 @@ export const SEOHead = ({
       <meta property="og:url" content={canonicalUrl} />
       <meta property="og:title" content={fullTitle} />
       <meta property="og:description" content={truncatedDescription} />
-      <meta property="og:image" content={ogImage} />
+      <meta property="og:image" content={shareImage} />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
       <meta property="og:image:alt" content={title} />
@@ -108,7 +110,7 @@ export const SEOHead = ({
       <meta name="twitter:url" content={canonicalUrl} />
       <meta name="twitter:title" content={fullTitle} />
       <meta name="twitter:description" content={truncatedDescription} />
-      <meta name="twitter:image" content={ogImage} />
+      <meta name="twitter:image" content={shareImage} />
       <meta name="twitter:site" content="@marketrends_no" />
       
       {/* Google News specific */}
