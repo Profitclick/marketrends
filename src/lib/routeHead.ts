@@ -6,6 +6,16 @@ const SITE_URL = "https://marketrends.no";
 const DEFAULT_OG_IMAGE =
   "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/697c7e75-8636-4eeb-a190-4d486aaace10";
 
+/** Strips any trailing "| Marketrends" or "| Marketrends.no" and appends the brand exactly once. */
+export function withBrandSuffix(title: string): string {
+  const bare = title
+    .trim()
+    .replace(/(?:\s*[|–—-]\s*Marketrends(?:\.no)?)+\s*$/i, "")
+    .trim();
+  if (!bare || /^Marketrends(?:\.no)?$/i.test(bare)) return SITE_NAME;
+  return `${bare} | ${SITE_NAME}`;
+}
+
 type HeadOptions = {
   noIndex?: boolean;
   extraSchemas?: object[];
@@ -15,7 +25,7 @@ export function toTanStackHead(
   seo: RouteSeoMetadata,
   { noIndex = false, extraSchemas = [] }: HeadOptions = {},
 ) {
-  const fullTitle = seo.title.includes(SITE_NAME) ? seo.title : `${seo.title} | ${SITE_NAME}`;
+  const fullTitle = withBrandSuffix(seo.title);
   const description = seo.description.substring(0, 160);
   const image = seo.ogImage || DEFAULT_OG_IMAGE;
   const schemas = [
@@ -93,7 +103,7 @@ export function toTanStackHead(
 }
 
 export function privateRouteHead(title: string) {
-  const fullTitle = `${title} | ${SITE_NAME}`;
+  const fullTitle = withBrandSuffix(title);
   return {
     meta: [
       { title: fullTitle },
