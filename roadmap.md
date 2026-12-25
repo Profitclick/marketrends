@@ -75,3 +75,9 @@
 - [ ] Switch scheduler from fetch_only to full processing — forbidden until explicit bounded-publishing approval; available AI credits alone are insufficient.
 - [ ] P1 AI enrichment of hybrid_pending/ai_required articles — waits on AI credits.
 - [x] Connect marketrends.no — primary domain connected and serving the published site.
+
+## Content Intelligence 01 — isolated, no production activation
+- [x] Prepare discovery-only classification, bounded HN collector and independent strategic scoring.
+- [x] Isolated tests pass (16); preview build OK before final timestamp distinction; final check below.
+- [ ] Reverify initial three candidates and prepare editorial briefs; deferred at 1.70 credits observed workspace decrease, before the 2.0 ceiling. No qualified briefs claimed.
+- [ ] Persistent collection/deployment and editorial production require separate owner approval.
