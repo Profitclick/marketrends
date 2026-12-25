@@ -93,11 +93,12 @@
 ## Multi-source pilot foundation (open; stopped at the credit ceiling on 25 Dec 2026)
 - [x] Run the Deno pilot tests against the new scope shape (108 passed after fixing a type error in the scope parser)
 - [x] Run diagnostics in `pipeline_runs.details` (per-feed freshness, rejection reasons, evidence outcomes, build ID, gate version); tested, not deployed
-- [ ] Deploy `fetch-and-process-feeds` so the diagnostics and build ID become readable from the journal — waits on owner approval
-- [ ] Prepare the multi-feed migration and ledger checks (not written; `editorial_pilot_scope` must return `authorization_mode` and `feeds`)
-- [ ] Wire `scopeChanged` into the run, evaluate remaining feeds when one fails, 20-item SSB read, SSB materiality examples
+- [x] Deploy `fetch-and-process-feeds` so the diagnostics and build ID become readable from the journal
+- [x] Multi-feed migration and ledger checks (rollback: `docs/rollback/2026-12-25-editorial-pilot-feeds.sql`)
+- [x] Wire `scopeChanged` into the run, 20-item SSB read on pilot runs (a failing feed already left the others running)
 
 ## Multi-source pilot launch (approved 25 Dec 2026)
-- [ ] Apply the multi-feed migration, test and deploy `fetch-and-process-feeds`
-- [ ] Publish the site
-- [ ] Successor pilot: Norges Bank + SSB, 7 days from 27 Dec 00:58:36 UTC, 0.55 credits, max 1 article and 2 attempts per 24 h; point job 9 at it
+- [x] Apply the multi-feed migration (0019), test and deploy `fetch-and-process-feeds` (build `multi-feed-2026-12-25`)
+- [x] Publish the site (requested 25 Dec 2026)
+- [x] Successor pilot `c7e1f0a2-5b3d-4e86-9a41-2d6f8b90e317`: Norges Bank + SSB, 27 Dec 00:58:36 UTC to 3 Jan, 0.55 credits, max 1 article and 2 attempts per 24 h; job 9 uses the pilot active at run time
+- [ ] Read the journal after the 21:15 UTC run (deployed build ID, per-source diagnostics) and after the first run of the new pilot (27 Dec 09:15 UTC) — waits on those scheduled runs
