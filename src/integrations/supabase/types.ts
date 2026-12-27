@@ -2429,6 +2429,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_publishing_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       archive_backfill_progress: {
         Args: Record<PropertyKey, never>
         Returns: Json

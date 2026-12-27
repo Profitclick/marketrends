@@ -141,6 +141,13 @@
       "when": 1798213268006,
       "tag": "0019_editorial_pilot_multi_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798336615501,
+      "tag": "0020_admin_publishing_status",
+      "breakpoints": true
     }
   ]
 }

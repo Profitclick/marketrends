@@ -73,3 +73,22 @@ test("returns zeroed materialized stats when a topic has no published articles",
   expect(stats.meta_title).toBe("Egen tittel");
   expect(stats.meta_description).toBe("Egen tekst");
 });
+
+test("equal relevance picks the same lead story whatever order the rows arrive in", () => {
+  const row = (id: string, daysAgo: number) => ({
+    relevance_score: 0.8,
+    articles: { id, created_at: new Date(NOW - daysAgo * DAY_MS).toISOString(), published: true, article_type: "news" },
+  });
+  const rows = [row("b-older", 3), row("a-newest", 1), row("c-same-day", 3)];
+  const topic = { name: "Renter", meta_title: null, meta_description: null };
+  const forward = computeTopicStats(topic, rows, NOW);
+  const reversed = computeTopicStats(topic, [...rows].reverse(), NOW);
+  expect(forward.hero_article_id).toBe("a-newest");
+  expect(reversed.hero_article_id).toBe("a-newest");
+});
+
+test("the full rebuild stores what the single-topic refresh calculates", () => {
+  const source = require("node:fs").readFileSync("supabase/functions/rebuild-topic-stats/index.ts", "utf8");
+  expect(source).toContain(".update(computeTopicStats(t, relations, now))");
+  expect(source).not.toContain("recentSorted");
+});

@@ -40,7 +40,7 @@ export async function refreshTopicStats(
       .eq("topic_id", topic.id);
     if (rowsError) throw rowsError;
 
-    const relations = (rows || []) as TopicStatsRelation[];
+    const relations = (rows || []) as unknown as TopicStatsRelation[];
     const stats = computeTopicStats(topic, relations, now);
     topicArticleSets.set(
       topic.id,

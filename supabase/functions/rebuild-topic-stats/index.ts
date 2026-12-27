@@ -3,13 +3,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { requireAdmin, unauthorized } from "../_shared/admin-auth.ts";
 import { normalizeBoundedIds, refreshTopicStats } from "../_shared/topic-stats.ts";
+import { computeTopicStats, type TopicStatsRelation } from "../_shared/topic-stats-core.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-const DAY = 86400000;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -60,70 +59,35 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Full rebuild: the stored fields come from the same calculation as the bounded refresh.
     const now = Date.now();
-    const cutoff7 = new Date(now - 7 * DAY).toISOString();
-    const cutoff30 = new Date(now - 30 * DAY).toISOString();
-
-    const { data: topics } = await supabase.from("topics").select("id, name, slug, category_hint, meta_title, meta_description");
+    const { data: topics, error: topicsError } = await supabase
+      .from("topics")
+      .select("id, name, meta_title, meta_description");
+    if (topicsError) throw topicsError;
     let updated = 0;
 
     // Build per-topic article sets for relations later
     const topicArticleSets = new Map<string, Set<string>>();
 
     for (const t of topics || []) {
-      const { data: rows } = await supabase
+      const { data: rows, error: rowsError } = await supabase
         .from("article_topics")
-        .select("relevance_score, articles!inner(id, created_at, published, title, image_url, meta_description, article_type)")
+        .select("relevance_score, articles!inner(id, created_at, published, article_type)")
         .eq("topic_id", t.id);
+      if (rowsError) throw rowsError;
 
-      const pub = (rows || []).filter((r: any) => r.articles?.published);
-      const articleSet = new Set<string>(pub.map((r: any) => r.articles.id));
-      topicArticleSets.set(t.id, articleSet);
+      const relations = (rows || []) as unknown as TopicStatsRelation[];
+      topicArticleSets.set(
+        t.id,
+        new Set(relations.filter((r) => r.articles?.published).map((r) => r.articles!.id)),
+      );
 
-      const count = pub.length;
-      const dates = pub.map((r: any) => new Date(r.articles.created_at).getTime());
-      const last_article_at = dates.length ? new Date(Math.max(...dates)).toISOString() : null;
-      const articles_last_7d = dates.filter((d) => d >= now - 7 * DAY).length;
-      const articles_last_30d = dates.filter((d) => d >= now - 30 * DAY).length;
-
-      const recencyDays = last_article_at ? (now - new Date(last_article_at).getTime()) / DAY : 999;
-      const recency_boost = Math.max(0, 14 - recencyDays) / 14; // 0..1
-      const trending_score =
-        0.5 * articles_last_7d +
-        0.3 * Math.max(0, articles_last_30d - articles_last_7d) / 3 +
-        2.0 * recency_boost;
-
-      // Hero: highest-relevance published in last 14 days, fallback newest
-      const recentSorted = [...pub].sort((a: any, b: any) => {
-        const ar = a.articles.created_at >= cutoff7 ? 2 : a.articles.created_at >= cutoff30 ? 1 : 0;
-        const br = b.articles.created_at >= cutoff7 ? 2 : b.articles.created_at >= cutoff30 ? 1 : 0;
-        if (br !== ar) return br - ar;
-        return (b.relevance_score || 0) - (a.relevance_score || 0);
-      });
-      const hero_article_id = recentSorted[0]?.articles.id || null;
-
-      const explainer = pub
-        .filter((r: any) => r.articles.article_type === "guide")
-        .sort((a: any, b: any) => (b.relevance_score || 0) - (a.relevance_score || 0))[0];
-      const explainer_article_id = explainer?.articles.id || null;
-
-      // Auto-generated meta if missing
-      const meta_title = t.meta_title || `${t.name} – nyheter, analyse og forklaring | Marketrends.no`;
-      const freshLabel = recencyDays < 1 ? "Oppdatert i dag" : recencyDays < 7 ? "Oppdatert denne uken" : "Oppdateres jevnlig";
-      const meta_description = t.meta_description ||
-        `Følg ${t.name} på Marketrends. ${count} artikler. ${freshLabel}. Norsk dekning av ${t.name.toLowerCase()}.`;
-
-      await supabase.from("topics").update({
-        article_count: count,
-        last_article_at,
-        articles_last_7d,
-        articles_last_30d,
-        trending_score,
-        hero_article_id,
-        explainer_article_id,
-        meta_title,
-        meta_description,
-      }).eq("id", t.id);
+      const { error: updateError } = await supabase
+        .from("topics")
+        .update(computeTopicStats(t, relations, now))
+        .eq("id", t.id);
+      if (updateError) throw updateError;
       updated++;
     }
 

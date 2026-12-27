@@ -28,6 +28,17 @@ export interface ComputedTopicStats {
   meta_description: string;
 }
 
+// Ties are broken by newest article and then by id, so the pick never depends on
+// the order the rows happened to be read in.
+function byRelevanceThenNewest(a: TopicStatsRelation, b: TopicStatsRelation): number {
+  const relevance = (b.relevance_score || 0) - (a.relevance_score || 0);
+  if (relevance !== 0) return relevance;
+  const aTime = new Date(a.articles!.created_at).getTime() || 0;
+  const bTime = new Date(b.articles!.created_at).getTime() || 0;
+  if (bTime !== aTime) return bTime - aTime;
+  return a.articles!.id < b.articles!.id ? -1 : a.articles!.id > b.articles!.id ? 1 : 0;
+}
+
 export function computeTopicStats(
   topic: TopicStatsTopic,
   rows: TopicStatsRelation[],
@@ -61,13 +72,13 @@ export function computeTopicStats(
     const aRank = aTime >= now - 7 * DAY_MS ? 2 : aTime >= now - 30 * DAY_MS ? 1 : 0;
     const bRank = bTime >= now - 7 * DAY_MS ? 2 : bTime >= now - 30 * DAY_MS ? 1 : 0;
     if (bRank !== aRank) return bRank - aRank;
-    return (b.relevance_score || 0) - (a.relevance_score || 0);
+    return byRelevanceThenNewest(a, b);
   });
 
   const heroArticleId = ranked[0]?.articles?.id || null;
   const explainerArticleId = published
     .filter((row) => row.articles?.article_type === "guide")
-    .sort((a, b) => (b.relevance_score || 0) - (a.relevance_score || 0))[0]
+    .sort(byRelevanceThenNewest)[0]
     ?.articles?.id || null;
 
   const freshLabel =
